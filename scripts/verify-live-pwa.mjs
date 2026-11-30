@@ -1,3 +1,5 @@
+import { verifyIPhoneLayout } from './iphone-layout-check.mjs';
+import { verifyProtectedCardGestures } from './card-selection-gesture-check.mjs';
 import { checkLegacyRestorePosition } from './legacy-restore-position-check.mjs';
 import { checkBackupCalendar, calendarCases } from './backup-calendar-check.mjs';
 import { verifyWordLookupCard, verifyExactWordLookup, revisedWordCards } from './word-card-lookup-check.mjs';
@@ -103,6 +105,7 @@ for(const name of ['chromium','webkit']){
     await settleLearningStorage(page);
     assert.equal(await page.evaluate(()=>localStorage.getItem('wordflow-active-session-v1')),snapshot);
     assert.equal(await page.locator('meta[name="english-flow-build"]').getAttribute('content'),expected);
+    await verifyProtectedCardGestures(page,'word');
     const replayFrom=await page.evaluate(()=>window.__pwaSpeech.log.length);
     await page.getByRole('button',{name:'播放场景句子',exact:true}).click();
     await page.waitForFunction(n=>window.__pwaSpeech.log.length===n,replayFrom+1);
@@ -116,6 +119,8 @@ for(const name of ['chromium','webkit']){
     const startBox = await page.locator('.setup-start').boundingBox();
     await page.mouse.click(startBox.x+startBox.width/2, startBox.y+startBox.height/2);
     await page.locator('.sentence-study-card').waitFor();
+    await verifyProtectedCardGestures(page,'sentence');
+    console.log('LIVE_CARD_GESTURES_PASS',JSON.stringify({engine:name,commit:expected,wordAndSentence:true,selection:true,crossTargetMultitouch:true}));
     await settleLearningStorage(page);
     assert.equal(await page.evaluate(()=>localStorage.getItem('wordflow-active-session-v1')),snapshot);
     // Exercise public lookup and backup controls against the same release URL.
@@ -126,6 +131,10 @@ for(const name of ['chromium','webkit']){
     for (const kind of ['word', 'sentence']) {
       const observation = await checkLegacyRestorePosition(browser, url.href, kind, expected);
       console.log('LIVE_LEGACY_RESTORE_POSITION_PASS', JSON.stringify({ engine: name, commit: expected, ...observation }));
+    }
+    for (const orientation of ['portrait', 'landscape']) {
+      const geometry = await verifyIPhoneLayout(browser, url.href, orientation, expected);
+      console.log('LIVE_IPHONE_LAYOUT_PASS', JSON.stringify({ engine: name, commit: expected, ...geometry }));
     }
     const shanghai = calendarCases.find(entry => entry.timezoneId === 'Asia/Shanghai');
     await checkBackupCalendar(browser, url.href, shanghai);

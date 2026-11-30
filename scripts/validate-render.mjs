@@ -9,6 +9,7 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const output = path.join(root, "dist/client");
 const html = await readFile(path.join(output, "index.html"), "utf8");
 assert.match(html, /<title>词流英语<\/title>/);
+assert.match(html, /<meta\s+name="viewport"\s+content="[^"]*viewport-fit=cover[^"]*"/, "Mobile screen edges need a viewport-fit declaration");
 assert.ok(/<script[^>]+src="\/assets\/[^"\s]+\.js"/.test(html)
   || /<script[^>]*>import\("\/assets\/[^"\s]+\.js"\)<\/script>/.test(html), "Missing browser hydration entry");
 assert.doesNotMatch(html, /@vite\/client|codex-preview/);

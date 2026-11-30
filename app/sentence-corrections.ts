@@ -8,6 +8,7 @@ type SentenceDisplayCorrection = Partial<Pick<SentenceItem, "text" | "translatio
 const SENTENCE_DISPLAY_CORRECTIONS: Record<number, SentenceDisplayCorrection> = {
   53: { category: "food" },
   72: { category: "food" },
+  152: { translation: "你来自哪里？" },
   157: { category: "food" },
   166: { category: "food" },
   199: { category: "social" },

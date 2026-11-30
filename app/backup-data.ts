@@ -52,10 +52,14 @@ function continuousWordIds(value: unknown, path: unknown) {
     && value.every((id) => positiveId(id) && (Number(id) <= 2809 || (path !== "frequency" && Number(id) >= 10001 && Number(id) <= 10050)));
 }
 
-function continuousSentenceIds(value: unknown, band: unknown) {
+function sentenceInBand(id: unknown, band: unknown) {
   const minimum = band === "short" ? 1 : band === "medium" ? 1001 : 2001;
+  return positiveId(id) && Number(id) >= minimum && Number(id) < minimum + 1000;
+}
+
+function continuousSentenceIds(value: unknown, band: unknown) {
   return Array.isArray(value) && value.length > 0 && value.length <= 1000
-    && value.every((id) => positiveId(id) && Number(id) >= minimum && Number(id) < minimum + 1000);
+    && value.every((id) => sentenceInBand(id, band));
 }
 
 function studyDate(value: unknown) {
@@ -172,15 +176,32 @@ export function isBackupContentCompatible(backup: LearningBackup, validators: Ba
       return true;
     })
   );
-  const sessionFits = (value: Record<string, unknown>, ids: unknown[], numeric: boolean) => {
-    const members = new Set(ids.map((id) => numeric ? Number(id) : String(id)));
-    // Hydration can clamp an invalid position or drop another course's ratings.
-    // Reject those damaged relationships before replacing existing records.
-    // Older backups may omit positions/ratings or repeat IDs; retain that
-    // format-1 compatibility without applying hydration's session expiry here.
-    return optional(value, "index", (index) => integer(index) && Number(index) < ids.length)
+  const sessionFits = (value: Record<string, unknown>, ids: unknown[], numeric: boolean, limit: number, quiz = false) => {
+    // Old oversized lists remain usable if their saved card and ratings survive
+    // hydration. Card lessons deduplicate before applying the limit; quizzes
+    // retain duplicate question slots, since answers are positional.
+    const retained = new Set((quiz ? ids : [...new Set(ids)]).slice(0, limit));
+    return optional(value, "index", (index) => integer(index) && Number(index) < ids.length && retained.has(ids[Number(index)]))
       && optional(value, "ratings", (entries) => isRecord(entries)
-        && Object.keys(entries).every((id) => members.has(numeric ? Number(id) : id)));
+        && Object.keys(entries).every((id) => retained.has(numeric ? Number(id) : id)));
+  };
+  const quizFits = (value: Record<string, unknown>, ids: unknown[]) => {
+    const slots = ids.slice(0, 20);
+    if (!optional(value, "quizIndex", (index) => integer(index) && Number(index) < slots.length)) return false;
+    if (isRecord(value.ratings)) {
+      const rated = new Set(Object.keys(value.ratings).map(Number));
+      if (slots.some((id) => !rated.has(Number(id)))) return false;
+    }
+    // Preserve omitted format-1 fields; reject explicit contradictions before
+    // allowing this file to replace the device's records.
+    const feedback = value.quizFeedback;
+    if (feedback === "correct" && typeof value.quizAnswer === "string" && !value.quizAnswer.slice(0, 100).trim()) return false;
+    if (Array.isArray(value.quizResults) && Object.hasOwn(value, "quizFeedback")) {
+      const answered = feedback === "wrong" || feedback === "correct";
+      if (typeof value.quizIndex === "number" && value.quizResults.length !== value.quizIndex + (answered ? 1 : 0)) return false;
+      if (answered && value.quizResults.at(-1) !== (feedback === "correct")) return false;
+    }
+    return true;
   };
   try {
     return Object.entries(backup.data).every(([key, value]) => {
@@ -203,14 +224,15 @@ export function isBackupContentCompatible(backup: LearningBackup, validators: Ba
           return isRecord(value) && Object.keys(value).every((id) => String(Number(id)) === id && knownWord(Number(id)));
         case "wordflow-active-session-v1":
           return isRecord(value) && listOf(value.wordIds, knownWord) && knownRatings(value, knownWord, true)
-            && sessionFits(value, value.wordIds as unknown[], true)
-            && (value.stage !== "quiz" || optional(value, "quizIndex", (index) => integer(index) && Number(index) < (value.wordIds as unknown[]).length));
+            && sessionFits(value, value.wordIds as unknown[], true, value.continuous ? Infinity : 20, value.stage === "quiz")
+            && (value.stage !== "quiz" || quizFits(value, value.wordIds as unknown[]));
         case "wordflow-sentence-active-session-v1":
-          return isRecord(value) && listOf(value.sentenceIds, knownSentence) && knownRatings(value, knownSentence, true)
-            && sessionFits(value, value.sentenceIds as unknown[], true);
+          return isRecord(value) && listOf(value.sentenceIds, (id) => knownSentence(id) && sentenceInBand(id, value.band))
+            && knownRatings(value, knownSentence, true)
+            && sessionFits(value, value.sentenceIds as unknown[], true, value.continuous ? 1000 : Number(value.count));
         case "wordflow-pattern-active-session-v1":
           return isRecord(value) && listOf(value.patternIds, knownPattern) && knownRatings(value, knownPattern, false)
-            && sessionFits(value, value.patternIds as unknown[], false);
+            && sessionFits(value, value.patternIds as unknown[], false, 10);
         default: return true;
       }
     });

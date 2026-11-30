@@ -28,6 +28,7 @@ const wordCards = [
 const sentenceCards = new Map([
   [53, { text: 'What would you like to drink?', translation: '你们想喝什么？' }],
   [72, { text: 'What would you like to eat?', translation: '你们想吃什么？' }],
+  [152, { text: 'Where do you come from?', translation: '你来自哪里？' }],
   [157, { text: 'Could I have the check?', translation: '把账单给我好吗？' }],
   [166, { text: 'Would you like to order?', translation: '你要点菜吗？' }],
   [1771, { text: 'You should pay more attention to what he says.', translation: '你应该多注意他说的话。' }],
@@ -122,6 +123,17 @@ for (const engine of ['chromium', 'webkit']) {
       return verifyWordLookupCard(page, expected);
     });
   }
+
+  const originRecall = { version: 1, kind: 'group', continuous: true, updatedAt: Date.now(), band: 'short',
+    category: 'daily', count: 10, mode: 'speak', sentenceIds: [151, 152], index: 1, ratings: { 151: 'known' } };
+  await check('recall-asks-place-of-origin-and-retains-the-existing-course', {
+    [keys.active]: originRecall,
+    [keys.preferences]: { band: 'short', category: 'daily', count: 10, mode: 'speak' },
+  }, async page => {
+    const observed = await sentenceDom(page, 152, 'speak');
+    assert.deepEqual(await stored(page, keys.active), originRecall, 'Revealing a corrected translation must not mark or replace the course');
+    return observed;
+  });
 
   await check('new-food-course-includes-four-restaurant-cards', {}, async page => {
     await page.locator('.bottom-nav').waitFor();

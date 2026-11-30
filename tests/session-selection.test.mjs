@@ -335,7 +335,7 @@ test("study history is not capped and the calendar rolls over at midnight", () =
   assert.match(page, /setTodayKey\(nextDateKey\)/);
   assert.match(page, /visibilitychange/);
   assert.match(page, /isValidStudyDate/);
-  assert.match(page, /\{weeklyStudyCount\}\/7 天/);
+  assert.match(page, /className="percent"><b>\{weeklyStudyCount\}<\/b><span> \/ 7 天/);
 });
 
 test("vertical scrolling cannot accidentally swipe to another card", () => {

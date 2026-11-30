@@ -1,5 +1,11 @@
 # English Flow testing
 
+## iPhone 17 Pro Max and interrupted touch (2026-11-30)
+
+The published HTML must include one viewport declaration with viewport-fit=cover, including on a cache-controlled reload. The shared phone check runs at 440 × 956 portrait and 956 × 440 landscape with DPR 3, touch and simulated safe area insets. It checks the weekly dashboard, exact word lookup and return on a reduced-height viewport, and coordinate taps on landscape word rating, sentence recall, and playback. Tap targets must be at least 44 pixels and hit-test inside the usable viewport. The default browser suite and the official production PWA check run both Chromium and WebKit. This covers emulated geometry and touch, not physical hardware or iOS speech output.
+
+Use real DOM selection and synthetic touch sequences to check that selection and a second finger outside the card cannot turn it. A plain single-finger swipe must still work. Damaged v1 import tests reject incompatible sentence ranges, missing saved cards or ratings, and inconsistent quiz feedback before the replacement dialog. Existing exported backups and restorable legacy positions still pass.
+
 ## Restoring interrupted lessons (2026-11-22)
 
 Import a v1 backup whose cards are [1, 1, 2, 3], rated for ID 1, and currently showing ID 2. Confirm the real file restore, check ID 2 is still on screen, mark it difficult, and reload on ID 3 with both ratings intact. Run the word and sentence versions in Chromium and WebKit against the build and the published site. Unit cases also cover legacy patterns, duplicate quiz slots, saved drafts, feedback, and repeated normalization.

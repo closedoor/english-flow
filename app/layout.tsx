@@ -11,7 +11,10 @@ export const metadata: Metadata = {
       : OFFICIAL_SITE,
   ),
   title: "词流英语",
-  other: { "english-flow-build": APP_BUILD_COMMIT },
+  other: {
+    "english-flow-build": APP_BUILD_COMMIT,
+    viewport: "width=device-width, initial-scale=1, viewport-fit=cover",
+  },
   description: "用 NGSL 高频词和 3,000 组日常长短句，练习听懂、记住并主动说出英语。",
   openGraph: {
     title: "词流英语",
@@ -41,10 +44,11 @@ export const metadata: Metadata = {
   },
 };
 
+// Vinext supplies default width/scale but its viewport serializer omits
+// viewport-fit. Disable that tag so the complete declaration above is the only one.
 export const viewport = {
-  width: "device-width",
-  initialScale: 1,
-  viewportFit: "cover" as const,
+  width: undefined,
+  initialScale: undefined,
   themeColor: "#f7f6f1",
 };
 

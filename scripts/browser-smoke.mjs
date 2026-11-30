@@ -1,3 +1,4 @@
+import { verifyProtectedCardGestures } from './card-selection-gesture-check.mjs';
 import { navigate } from './browser-navigation.mjs';
 import { settleLearningStorage } from './storage-settlement-checks.mjs';
 import { legacyReadingRecords, verifyReadingRemoval } from './reading-removal-checks.mjs';
@@ -271,6 +272,7 @@ for (const engine of ['chromium', 'webkit']) {
         send('touchend', multi ? [touch(60,2)] : [], [touch(80,1)]);
         if (multi) send('touchend', [], [touch(60,2)]);
       }, multi);
+      await verifyProtectedCardGestures(page,kind);
       await gesture(true);
       await page.waitForTimeout(350);
       assert.equal((await stored(page,key)).index,0, 'Pinch must not navigate');

@@ -533,7 +533,7 @@ export default function Home() {
   const [hydrated, setHydrated] = useState(false);
   const activeDialog = externalUpdateDetected ? "sync" : pendingBackup ? "restore" : resetProgressOpen ? "reset" : discardRequest ? "discard" : installOpen ? "install" : null;
   const hasOpenDialog = activeDialog !== null;
-  const touchStart = useRef<{ x: number; y: number; identifier: number } | null>(null);
+  const touchStart = useRef<{ x: number; y: number; identifier: number; card: HTMLElement } | null>(null);
   const cardActionLock = useRef<{ items: readonly WordItem[]; until: number } | null>(null);
   const sentenceActionLock = useRef<{ items: readonly number[]; until: number } | null>(null);
   const patternActionLock = useRef(false);
@@ -1741,22 +1741,32 @@ export default function Home() {
     });
   };
 
+  const hasCardSelection = (card: HTMLElement) => {
+    const selection = card.ownerDocument.getSelection();
+    return !!selection && !selection.isCollapsed && (card.contains(selection.anchorNode) || card.contains(selection.focusNode));
+  };
+
+  const cancelMultiCardSwipe = (event: React.TouchEvent<HTMLElement>) => {
+    // The second finger may touch the toolbar and lift before the card finger.
+    if (event.touches.length > 1) touchStart.current = null;
+  };
+
   const beginCardSwipe = (event: React.TouchEvent<HTMLElement>) => {
     // A second finger cancels the gesture: browser pinch-to-zoom must never
     // navigate the learner to another card or mark any progress.
-    if (event.touches.length !== 1 || (event.target instanceof Element && event.target.closest('button, a, input, textarea, select, [role="button"], [contenteditable="true"]'))) {
+    if (event.touches.length !== 1 || hasCardSelection(event.currentTarget) || (event.target instanceof Element && event.target.closest('button, a, input, textarea, select, [role="button"], [contenteditable="true"]'))) {
       touchStart.current = null;
       return;
     }
     const touch = event.touches[0];
-    touchStart.current = touch ? { x: touch.clientX, y: touch.clientY, identifier: touch.identifier } : null;
+    touchStart.current = touch ? { x: touch.clientX, y: touch.clientY, identifier: touch.identifier, card: event.currentTarget } : null;
   };
 
   const endCardSwipe = (event: React.TouchEvent<HTMLElement>, move: (direction: number) => void) => {
     const start = touchStart.current;
     touchStart.current = null;
     const touch = event.changedTouches[0];
-    if (!start || event.touches.length !== 0 || event.changedTouches.length !== 1 || !touch || touch.identifier !== start.identifier) return;
+    if (!start || start.card !== event.currentTarget || hasCardSelection(event.currentTarget) || event.touches.length !== 0 || event.changedTouches.length !== 1 || !touch || touch.identifier !== start.identifier) return;
     const distanceX = touch.clientX - start.x;
     const distanceY = touch.clientY - start.y;
     if (Math.abs(distanceX) > 55 && Math.abs(distanceX) > Math.abs(distanceY) * 1.25) move(distanceX < 0 ? 1 : -1);
@@ -2713,9 +2723,25 @@ export default function Home() {
     const wordPercent = percentFor(studiedWordCount, words.length);
     const sentencePercent = percentFor(studiedSentenceCount, 3000);
     return <section className="page home-page home-dashboard">
-      <header className="section-heading dashboard-heading" aria-label={`本周节奏，连续学习 ${streak} 天`}><div><p className="dashboard-brand">词流英语</p><h1>本周节奏</h1></div><span className="percent">{weeklyStudyCount}/7 天</span></header>
-      <div className="week-card">
-        {["一", "二", "三", "四", "五", "六", "日"].map((day, dayIndex) => { const key = weekKeys[dayIndex]; const done = Boolean(key && visibleStudyDays.includes(key)); const today = key === todayKey; const state = (today ? "今天，" : "") + (done ? "已学习" : "未学习"); return <div key={day} role="img" aria-label={"星期" + day + "，" + state}><span className={[done ? "done" : "", today ? "today" : ""].filter(Boolean).join(" ")} aria-hidden="true">{done ? "✓" : today ? "•" : ""}</span><small aria-hidden="true">{day}</small></div>; })}
+      <div className="home-week">
+        <header className="section-heading dashboard-heading" aria-label={`本周节奏，连续学习 ${streak} 天`}>
+          <div><p className="dashboard-brand">词流英语</p><h1>本周节奏</h1></div>
+          <div className="dashboard-rhythm"><span className="percent"><b>{weeklyStudyCount}</b><span> / 7 天</span></span>
+            {streak > 0 && <small>连续学习 {streak} 天</small>}
+          </div>
+        </header>
+        <div className="week-card">
+          {["一", "二", "三", "四", "五", "六", "日"].map((day, dayIndex) => {
+            const key = weekKeys[dayIndex];
+            const done = Boolean(key && visibleStudyDays.includes(key));
+            const today = key === todayKey;
+            const state = (today ? "今天，" : "") + (done ? "已学习" : "未学习");
+            return <div key={day} role="img" aria-label={`星期${day}，${state}`}>
+              <small aria-hidden="true">{day}</small>
+              <span className={[done ? "done" : "", today ? "today" : ""].filter(Boolean).join(" ")} aria-hidden="true">{done ? "✓" : today ? "•" : ""}</span>
+            </div>;
+          })}
+        </div>
       </div>
       <section className="dashboard-progress" aria-labelledby="home-progress-title">
         <div className="section-heading"><h2 id="home-progress-title">学习进度</h2></div>
@@ -2886,7 +2912,7 @@ export default function Home() {
 
   if (!wordData || !hydrated) return <main className="app-shell"><div className="phone-stage app-loading" role={storageReadError ? "alert" : "status"} aria-live="polite"><div className="loading-mark" aria-hidden="true">EN</div><b>{storageReadError ? "学习记录暂时无法读取" : wordDataLoadError ? "核心词库暂时没有加载成功" : "词流英语"}</b><span>{storageReadError ? "已暂停恢复和保存，现有记录没有被覆盖。请确认浏览器允许本机存储后重试。" : wordDataLoadError ? (networkOnline ? "已保存成功下载的数据；可以先重试缺少部分，仍失败时再重新载入页面。" : "当前处于离线状态，联网后会自动继续载入。") : wordDataLoadedPacks ? `核心词库已加载 ${wordDataLoadedPacks}/3，正在继续…` : "正在载入核心词库并恢复学习进度…"}</span>{storageReadError ? <div className="app-loading-actions"><button onClick={() => { setStorageReadError(false); setStorageReadAttempt((value) => value + 1); }}>重试读取记录</button><button onClick={() => window.location.reload()}>重新载入页面</button></div> : wordDataLoadError && <div className="app-loading-actions"><button disabled={!networkOnline} onClick={() => { setWordDataLoadError(false); setWordDataLoadedPacks(0); setWordDataLoadAttempt((value) => value + 1); }}>重试核心词库</button><button onClick={() => window.location.reload()}>重新载入页面</button></div>}</div></main>;
 
-  return <main className="app-shell"><div className={`phone-stage${immersiveCards ? " is-immersive" : ""}`} style={speechNotice || offlineCacheWriteError || !networkOnline ? { paddingBottom: immersiveCards ? 0 : statusToastHeight + 64, "--status-notice-space": `${statusToastHeight + (immersiveCards ? 0 : 64)}px` } as React.CSSProperties : undefined}>
+  return <main className="app-shell" onTouchStartCapture={cancelMultiCardSwipe}><div className={`phone-stage${immersiveCards ? " is-immersive" : ""}`} style={speechNotice || offlineCacheWriteError || !networkOnline ? { paddingBottom: immersiveCards ? 0 : statusToastHeight + 64, "--status-notice-space": `${statusToastHeight + (immersiveCards ? 0 : 64)}px` } as React.CSSProperties : undefined}>
     <div inert={hasOpenDialog}>
     <div className="sr-only" aria-live="polite" aria-atomic="true">{screenAnnouncement}</div>
     {storageWriteError && <div className="storage-warning" role="alert"><div><b>学习记录暂未保存</b><span>请先导出本页备份，保住尚未保存的记录，再检查浏览器存储权限和可用空间。</span><button className="storage-rescue-export" disabled={Boolean(backupBusy)} onClick={exportLearningBackup}>{backupBusy === "export" ? "正在导出…" : "导出本页备份"}</button>{backupNotice && tab !== "progress" && <span role={backupNotice.kind === "error" ? "alert" : "status"}>{backupNotice.message}</span>}</div><button aria-label="关闭保存失败提示" onClick={() => setStorageWriteError(false)}>×</button></div>}
