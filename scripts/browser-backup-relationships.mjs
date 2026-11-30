@@ -178,6 +178,18 @@ for (const engine of engines) {
   await check('damaged-quiz-position-keeps-final-question-backup-valid', true, [
     data => { data[keys.word].quizIndex = data[keys.word].wordIds.length; },
   ]);
+  await check('incompatible-sentence-band-and-truncated-course', false, [
+    data => { data[keys.sentence].sentenceIds = [1, 1001, 2]; data[keys.sentence].index = 1; },
+    data => { data[keys.sentence].sentenceIds = [1001]; data[keys.sentence].index = 0; data[keys.sentence].ratings = {}; },
+    data => { data[keys.pattern].patternIds = Array.from({ length: 11 }, (_, i) => `p${String(i + 1).padStart(2, '0')}`); data[keys.pattern].index = 10; },
+  ]);
+  await check('unrestorable-quiz-history-keeps-device-records', true, [
+    data => { data[keys.word].quizFeedback = null; },
+    data => { data[keys.word].quizResults[2] = true; },
+    data => {
+      Object.assign(data[keys.word], { wordIds: Array(21).fill(1), ratings: { 1: 'known' }, quizIndex: 20, quizFeedback: null, quizResults: Array(20).fill(true) });
+    },
+  ]);
   for (const kind of ['word', 'sentence']) {
     const name = `legacy-${kind}-backup-resumes-original-card`;
     try {

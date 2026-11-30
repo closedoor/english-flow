@@ -1,3 +1,4 @@
+import { verifyIPhoneLayout } from './iphone-layout-check.mjs';
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { navigate } from './browser-navigation.mjs';
@@ -167,6 +168,15 @@ for (const engine of engines) {
     assert.deepEqual(await records(page), before, 'Canceling reset must preserve every learning-record field');
   }, { largeText: true });
 
+  for (const orientation of ['portrait', 'landscape']) {
+    const name = 'iphone-17-pro-max-' + orientation;
+    try {
+      results.push({ engine, name, status: 'PASS', ...await verifyIPhoneLayout(browser, origin, orientation) });
+    } catch (error) {
+      results.push({ engine, name, status: 'FAIL', error: String(error) });
+    }
+    console.log(JSON.stringify(results.at(-1)));
+  }
   await browser.close();
 }
 

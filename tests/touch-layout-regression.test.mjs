@@ -19,13 +19,14 @@ function arrow(name) {
 function fixture() {
   class Element { constructor(interactive = false) { this.interactive = interactive; } closest() { return this.interactive; } }
   const touchStart = { current: null };
-  const code = ts.transpileModule(`const beginCardSwipe=${arrow('beginCardSwipe')}; const endCardSwipe=${arrow('endCardSwipe')};`, {compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
-  const { beginCardSwipe, endCardSwipe } = new Function('touchStart', 'Element', `${code};return {beginCardSwipe,endCardSwipe};`)(touchStart, Element);
+  const code = ts.transpileModule(`const hasCardSelection=${arrow('hasCardSelection')}; const cancelMultiCardSwipe=${arrow('cancelMultiCardSwipe')}; const beginCardSwipe=${arrow('beginCardSwipe')}; const endCardSwipe=${arrow('endCardSwipe')};`, {compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
+  const { beginCardSwipe, endCardSwipe, cancelMultiCardSwipe } = new Function('touchStart', 'Element', `${code};return {beginCardSwipe,endCardSwipe,cancelMultiCardSwipe};`)(touchStart, Element);
   const moved=[];
-  return { touchStart, begin:beginCardSwipe, end:event=>endCardSwipe(event,direction=>moved.push(direction)), moved, Element };
+  return { touchStart, capture:cancelMultiCardSwipe, begin:beginCardSwipe, end:event=>endCardSwipe(event,direction=>moved.push(direction)), moved, Element };
 }
 const finger=(x,y=100,identifier=1)=>({clientX:x,clientY:y,identifier});
-const event=(touches,changedTouches=[],target={})=>({touches,changedTouches,target});
+const defaultCard={ownerDocument:{getSelection:()=>null}};
+const event=(touches,changedTouches=[],target={},currentTarget=defaultCard)=>({touches,changedTouches,target,currentTarget});
 
 test('single-finger horizontal swipes retain forward and backward navigation',()=>{
   const f=fixture();
@@ -61,6 +62,32 @@ test('vertical scrolling and short movements cannot navigate or reuse stale gest
 test('touches beginning on interactive controls are not card swipes',()=>{
   const f=fixture(); f.begin(event([finger(200)],[],new f.Element(true))); f.end(event([],[finger(10)]));
   assert.deepEqual(f.moved,[]);
+});
+test('two fingers starting on separate controls cannot finish as a swipe; a new card does not inherit the old drag',()=>{
+  const f=fixture();
+  f.begin(event([finger(220)]));
+  f.capture(event([finger(220),finger(80,120,2)]));
+  f.end(event([],[finger(20)]));
+  f.begin(event([finger(220)]));
+  f.end(event([],[finger(20)],{}, {...defaultCard}));
+  assert.deepEqual(f.moved,[]);
+  f.begin(event([finger(220)])); f.end(event([],[finger(20)]));
+  assert.deepEqual(f.moved,[1], 'the next fresh gesture still works');
+});
+test('selecting or adjusting card text keeps the card in place, even if the selection changes before release',()=>{
+  let selection=null;
+  const selectedNode={};
+  const card={ownerDocument:{getSelection:()=>selection},contains:node=>node===selectedNode};
+  const range={isCollapsed:false,anchorNode:selectedNode,focusNode:selectedNode};
+  const f=fixture();
+  for (const [atStart,atEnd] of [[range,null],[null,range],[range,range]]) {
+    selection=atStart; f.begin(event([finger(220)],[],{},card));
+    selection=atEnd; f.end(event([],[finger(20)],{},card));
+  }
+  assert.deepEqual(f.moved,[]);
+  selection={isCollapsed:false,anchorNode:{},focusNode:{}};
+  f.begin(event([finger(220)],[],{},card)); f.end(event([],[finger(20)],{},card));
+  assert.deepEqual(f.moved,[1], 'a selection outside this card cannot disable its gestures');
 });
 test('word and sentence cards share the guarded touch-ending handler',()=>{
   for (const move of ['moveCard','moveSentence']) assert.ok(source.includes(`onTouchEnd={(event) => endCardSwipe(event, ${move})}`));

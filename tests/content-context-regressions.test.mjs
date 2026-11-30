@@ -44,6 +44,23 @@ const sentences = JSON.parse(JSON.stringify((await Promise.all([1, 2, 3].map((pa
 const byWord = new Map(words.map((item) => [item.word, item]));
 const bySentenceId = new Map(sentences.map((item) => [item.id, item]));
 
+for (const [id, word, translation] of [
+  [253, "less", "这部电影没有那本书那么好笑。"],
+  [1237, "funny", "这部电影没有那本书那么好笑。"],
+  [374, "remain", "请继续坐几分钟。"],
+]) {
+  test(`${word} translates the sense used in its sentence without changing the learning target`, () => {
+    const raw = packs["ngsl-words"].flat().find(item => item.id === id);
+    assert.deepEqual(byWord.get(word), { ...raw, translation });
+  });
+}
+
+test("the short question about origin prompts for a place and preserves its source credits", () => {
+  const raw = packs["tatoeba-sentences"].flat().find(item => item.id === 152);
+  assert.equal(raw.text, "Where do you come from?");
+  assert.deepEqual(bySentenceId.get(152), { ...raw, translation: "你来自哪里？", adapted: true });
+});
+
 test("consider has the word's final schwa rather than a spurious nasal", () => {
   assert.equal(byWord.get("consider").phonetic, "/kənˈsɪd.ə/");
   assert.equal(byWord.get("consider").example, "Let's consider it again when the time comes.");

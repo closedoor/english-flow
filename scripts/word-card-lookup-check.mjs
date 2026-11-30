@@ -3,6 +3,9 @@ import { navigate } from './browser-navigation.mjs';
 import { openSetupDetails } from './browser-disclosures.mjs';
 
 export const revisedWordCards = [
+  { id: 253, word: 'less', example: 'The movie was less funny than the book.', translation: '这部电影没有那本书那么好笑。' },
+  { id: 1237, word: 'funny', example: 'The movie was less funny than the book.', translation: '这部电影没有那本书那么好笑。' },
+  { id: 374, word: 'remain', example: 'Please remain seated for a few minutes.', translation: '请继续坐几分钟。' },
   { id: 890, word: 'separate', phonetic: '/ˈsep.ər.ət/', meaning: '单独的；分开的', example: 'I have a separate notebook for each class.', translation: '我每门课都有一本单独的笔记本。' },
   { id: 1915, word: 'excuse', phonetic: '/ɪkˈskjuːs/', meaning: '借口；理由', example: 'Over-sleeping is no excuse for being late.', translation: '睡过头不是迟到的理由。' },
   { id: 1548, word: 'graduate', phonetic: '/ˈɡrædʒ.u.eɪt/', meaning: '毕业（动词）；毕业生（名词）', example: 'I hope to graduate from university next year.', translation: '我希望明年大学毕业。' },

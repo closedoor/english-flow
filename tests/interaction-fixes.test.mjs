@@ -185,5 +185,5 @@ test("today remains visually distinct after the learner completes it", () => {
   assert.doesNotMatch(week, /done \? "done" : today \? "today"/);
   assert.match(week, /done \? "done" : ""/);
   assert.match(week, /today \? "today" : ""/);
-  assert.match(week, /aria-label=\{"星期" \+ day \+ "，" \+ state\}/);
+  assert.match(week, /aria-label=\{`星期\$\{day\}，\$\{state\}`\}/);
 });

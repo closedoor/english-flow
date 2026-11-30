@@ -121,6 +121,65 @@ test("quiz position bounds preserve a valid final question, completed feedback a
   assert.equal(compatible(backup({ [key]: omitted })), true, "old optional quiz fields remain accepted");
 });
 
+test("a grouped sentence backup cannot silently drop known sentences from a different length", () => {
+  for (const [band, first, last, outside] of [["short", 1, 1000, 1001], ["medium", 1001, 2000, 1000], ["long", 2001, 3000, 2000]]) {
+    const key = "wordflow-sentence-active-session-v1";
+    const file = (ids, index) => backup({ [key]: { version: 1, updatedAt: 1, band, category: "all", count: 10, sentenceIds: ids, index, ratings: {} } });
+    for (const bad of [file([outside], 0), file([first, outside, last], 1)]) {
+      assert.equal(backupApi.isLearningBackup(bad, keys, optional), true, "known IDs alone do not prove band membership");
+      assert.equal(compatible(bad), false);
+    }
+    assert.equal(compatible(file([first, first, last], 2)), true, "a repeated in-band ID in an expired backup is still compatible");
+  }
+});
+
+for (const [key, idField, prefs, ids, capacity] of [
+  ["wordflow-active-session-v1", "wordIds", { path: "frequency", mode: "free", stage: "cards" }, Array.from({ length: 21 }, (_, i) => i + 1), 20],
+  ["wordflow-sentence-active-session-v1", "sentenceIds", { band: "short", count: 10, category: "all" }, Array.from({ length: 11 }, (_, i) => i + 1), 10],
+  ["wordflow-pattern-active-session-v1", "patternIds", { category: "all" }, corePatterns.slice(0, 11).map(p => p.id), 10],
+]) {
+  test(`legacy ${idField} groups reject lost positions or ratings but allow oversized restorable records`, () => {
+    const make = (course, index, ratings = {}) => backup({ [key]: { version: 1, updatedAt: 1, ...prefs, [idField]: course, index, ratings } });
+    assert.equal(compatible(make(ids, capacity)), false, "the active card would be truncated");
+    assert.equal(compatible(make(ids, 1, { [ids[capacity]]: "known" })), false, "a saved rating would be truncated");
+    assert.equal(compatible(make(ids, capacity - 1, { [ids[0]]: "difficult" })), true);
+    assert.equal(compatible(make([...ids, ids[1]], capacity + 1)), true, "late repeated slot maps to a retained ID");
+    if (key !== "wordflow-pattern-active-session-v1") {
+      const continuous = make(ids, capacity);
+      continuous.data[key].continuous = true;
+      assert.equal(compatible(continuous), true, "continuous practice uses its full range");
+    }
+  });
+}
+
+test("quiz import checks explicit score history against the answer and actual question slots", () => {
+  const key = "wordflow-active-session-v1";
+  const current = { version: 1, updatedAt: 1, stage: "quiz", mode: "test", path: "frequency", wordIds: [1, 1, 2], ratings: { 1: "known", 2: "difficult" },
+    index: 0, quizIndex: 2, quizResults: [true, false], quizAnswer: "draft", quizFeedback: null };
+  const wrap = (patch) => backup({ [key]: { ...current, ...patch } });
+  for (const patch of [
+    { quizResults: [true, false, true] }, { quizResults: [true] },
+    { quizFeedback: "wrong", quizResults: [true, false, true] },
+    { quizFeedback: "correct", quizResults: [true, false, true], quizAnswer: " ".repeat(100) + "x" },
+    { ratings: { "01": "known" } },
+    { wordIds: Array(21).fill(1), quizIndex: 20, ratings: { 1: "known" }, quizResults: Array(20).fill(true) },
+  ]) {
+    const file = wrap(patch);
+    assert.equal(backupApi.isLearningBackup(file, keys, optional), true);
+    assert.equal(compatible(file), false);
+  }
+  for (const patch of [
+    {}, { quizFeedback: "wrong", quizResults: [true, false, false], quizAnswer: "" },
+    { quizFeedback: "correct", quizResults: [true, false, true], ratings: { "01": "known", 2: "difficult" } },
+    { wordIds: Array(21).fill(1), quizIndex: 19, quizResults: Array(19).fill(false), ratings: { 1: "difficult" } },
+  ]) assert.equal(compatible(wrap(patch)), true, "real draft, revealed blank answer, aliases and retained twentieth slot must still work");
+  for (const field of ["ratings", "quizAnswer", "quizIndex", "quizResults", "quizFeedback"]) {
+    const old = wrap({});
+    delete old.data[key][field];
+    assert.equal(compatible(old), true, "missing optional fields from old v1 exports are not contradictory");
+  }
+});
+
 test("the actual backup file chooser rejects damaged course relationships before restore confirmation", async () => {
   const source = compile(page.slice(page.indexOf("const chooseBackupFile ="), page.indexOf("const restoreLearningBackup =")) + "\nchooseBackupFile;");
   for (const session of [
