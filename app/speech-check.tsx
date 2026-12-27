@@ -39,16 +39,18 @@ export default function SpeechCheck() {
     <summary>语音检查</summary>
     <div className="source-card">
       <p>无声时可在这里试听。检查只使用测试句子，不改变学习进度。</p>
-      <div className="speech-check-actions">
-        <button onClick={() => play("en-US")}>试听英文</button>
-        <button onClick={() => play("zh-CN")}>试听中文</button>
+      <div className="speech-check-actions speech-check-primary">
+        <button type="button" onClick={() => play("en-US")}>试听英文</button>
+        <button type="button" onClick={() => play("zh-CN")}>试听中文</button>
       </div>
-      <div className="speech-check-actions">
-        <button onClick={() => play(result.language === "zh-CN" ? "zh-CN" : "en-US", true)}>换个声音试播</button>
-        <button onClick={() => { if (stopSpeech()) setResult({ ...getSpeechDiagnostic(), phase: "idle" }); }}>停止试听</button>
+      <div className="speech-check-actions speech-check-secondary">
+        <button type="button" onClick={() => play(result.language === "zh-CN" ? "zh-CN" : "en-US", true)}>换个声音试播</button>
+        <button type="button" onClick={() => { if (stopSpeech()) setResult({ ...getSpeechDiagnostic(), phase: "idle" }); }}>停止试听</button>
       </div>
-      <p role="status" aria-live="polite">{message}</p>
-      <p>{result.language === "zh-CN" ? "中文" : "英文"} · {result.voice}{result.error ? ` · 错误：${result.error}` : ""}{!isSpeechSupported() ? " · 浏览器不支持朗读" : ""}</p>
+      <div className={`speech-check-status is-${result.phase}`}>
+        <p role="status" aria-live="polite">{message}</p>
+        <p className="speech-check-meta">{result.language === "zh-CN" ? "中文" : "英文"} · {result.voice}{result.error ? ` · 错误：${result.error}` : ""}{!isSpeechSupported() ? " · 浏览器不支持朗读" : ""}</p>
+      </div>
       <p>系统报告播放却仍无声时，请在播放过程中调高媒体音量，并检查声音是否输出到蓝牙设备；也可试用上面的备用声音。本次访问中，后续学习会沿用你试播选择的声音。</p>
     </div>
   </details>;

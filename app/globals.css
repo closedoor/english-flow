@@ -1065,3 +1065,120 @@ button:focus-visible,input:focus-visible,a:focus-visible,[tabindex="-1"]:focus-v
     transform: scale(.975);
   }
 }
+
+/* Batch 3: review example audio, playback visual state, speech check hierarchy, and search clear controls. */
+.mini-example-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.mini-example-sound {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(23, 99, 79, .09);
+  color: #17634f;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+
+.library-search input::-webkit-search-cancel-button,
+.sentence-search input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
+}
+.search-clear {
+  width: 44px;
+  height: 44px;
+  margin: -6px -7px -6px 0;
+  flex: 0 0 44px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #5b6a7a;
+  font-size: 1.25rem;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+}
+.search-clear:hover {
+  background: #f0f2ef;
+  color: #1c2d40;
+}
+
+.speech-check .speech-check-primary button {
+  border-color: var(--green-dark);
+  background: var(--green-dark);
+  color: #fff;
+}
+.speech-check .speech-check-secondary button {
+  border-color: #d0dbd5;
+  background: #fff;
+  color: #24364a;
+}
+.speech-check-status {
+  margin-top: 14px;
+  padding: 12px 13px;
+  border: 1px solid #e1e6e0;
+  border-radius: 13px;
+  background: #f8faf8;
+}
+.speech-check-status p {
+  margin: 0;
+}
+.speech-check-status .speech-check-meta {
+  margin-top: 6px;
+  color: #5b6776;
+  font-size: .8125rem;
+}
+.speech-check-status.is-started {
+  border-color: #b7dccb;
+  background: #eff9f4;
+}
+.speech-check-status.is-failed {
+  border-color: #efcdc4;
+  background: #fff4f1;
+}
+.speech-check-status.is-failed p:first-child {
+  color: #8c3723;
+  font-weight: 700;
+}
+
+.immersive-learning .example-box button.is-speaking {
+  background: #17634f;
+  color: #fff;
+}
+.immersive-learning .example-box button.is-loading {
+  background: rgba(23, 99, 79, .18);
+}
+.sentence-learn-page .sentence-card-actions .sentence-pager > .sentence-replay.is-speaking {
+  background: #3d3370;
+}
+.sentence-learn-page .sentence-card-actions .sentence-pager > .sentence-replay.is-loading {
+  background: #665b9b;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes ef-speak-ring {
+    0% { box-shadow: 0 0 0 0 rgba(23, 99, 79, .30); }
+    70% { box-shadow: 0 0 0 9px rgba(23, 99, 79, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(23, 99, 79, 0); }
+  }
+  @keyframes ef-sentence-speak-ring {
+    0% { box-shadow: 0 6px 16px rgba(81, 70, 135, .24), 0 0 0 0 rgba(81, 70, 135, .32); }
+    70% { box-shadow: 0 6px 16px rgba(81, 70, 135, .24), 0 0 0 10px rgba(81, 70, 135, 0); }
+    100% { box-shadow: 0 6px 16px rgba(81, 70, 135, .24), 0 0 0 0 rgba(81, 70, 135, 0); }
+  }
+  .immersive-learning .example-box button.is-speaking {
+    animation: ef-speak-ring 1.6s ease-out infinite;
+  }
+  .sentence-learn-page .sentence-card-actions .sentence-pager > .sentence-replay.is-speaking {
+    animation: ef-sentence-speak-ring 1.6s ease-out infinite;
+  }
+}
