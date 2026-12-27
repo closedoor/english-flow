@@ -26,7 +26,7 @@ const effectiveRecords = packedRecords.map((item) => {
 const officialWords = new Set(effectiveRecords.map((item) => item.word));
 const effectiveStudyWords = [...effectiveRecords, ...curatedWords.filter((item) => !officialWords.has(item.word)).map((item) => ({ ...item, id: 10_000 + item.id, rank: undefined, exampleForm: item.exampleForm ?? item.word }))];
 const records = source
-  .split("\n")
+  .split(/\r?\n/)
   .filter((line) => line.startsWith("  {") && line.endsWith(","))
   .map((line) => JSON.parse(line.trim().slice(0, -1)));
 

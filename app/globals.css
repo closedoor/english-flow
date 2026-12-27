@@ -711,3 +711,72 @@ button:focus-visible,input:focus-visible,a:focus-visible,[tabindex="-1"]:focus-v
   .immersive-learning .word-card-actions > .sentence-pager:only-child { grid-column: 1 / -1; }
   .immersive-learning .word-card-actions .learn-actions button { min-height: 44px; }
 }
+
+/* Batch 1 P0 hardening: safe-area version notice, pill slow buttons, large-text heights, desktop bottom anchor. */
+.app-version-panel {
+  margin: calc(12px + var(--safe-top, env(safe-area-inset-top))) 20px 0;
+}
+.storage-warning + .app-version-panel { margin-top: 10px; }
+.app-version-panel + .page { padding-top: 18px; }
+.app-version-panel + .page.immersive-learning { padding-top: 10px; }
+.storage-warning { margin-top: calc(10px + var(--safe-top, env(safe-area-inset-top))); }
+.is-immersive .storage-warning { margin-top: calc(10px + var(--safe-top, env(safe-area-inset-top))); }
+
+.sentence-card-error { padding: 24px 18px; }
+.sentence-card-error .sentence-load-actions { justify-content: center; margin-top: 14px; }
+.sentence-card-error .sentence-load-actions button.secondary-reload {
+  background: #fff;
+  color: var(--navy);
+  border: 1px solid #cbd5df;
+}
+
+.immersive-learning > .compact-header > .word-slow,
+.sentence-utility-actions > .sentence-slow {
+  width: auto;
+  min-width: 44px;
+  min-height: 44px;
+  height: auto;
+  flex: 0 0 auto;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: .875rem;
+  line-height: 1.25;
+  letter-spacing: 0;
+  font-weight: 700;
+}
+
+.review-card > h2 {
+  font-size: clamp(2rem, 10vw, 2.75rem);
+  line-height: 1.12;
+}
+.review-card > h2.long {
+  font-size: clamp(1.5rem, 7.5vw, 2.125rem);
+}
+
+.segment-control button,
+.rank-switch button {
+  height: auto;
+  min-height: 44px;
+  padding: 8px 6px;
+}
+.library-search,
+.sentence-search {
+  height: auto;
+  min-height: 48px;
+  padding-block: 6px;
+}
+
+@media (min-width: 700px) {
+  .phone-stage {
+    margin: 20px 0 0;
+    min-height: calc(100dvh - 20px);
+    border-radius: 32px 32px 0 0;
+  }
+  .bottom-nav {
+    bottom: 0;
+    border-radius: 0;
+  }
+  .page {
+    min-height: calc(100dvh - 20px);
+  }
+}

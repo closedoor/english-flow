@@ -68,7 +68,7 @@ export async function buildRender() {
     ...process.env,
     ENGLISH_FLOW_RENDER_EXPORT: "1",
   };
-  const vinext = path.join(root, "node_modules", ".bin", process.platform === "win32" ? "vinext.cmd" : "vinext");
+  const vinextCli = path.join(root, "node_modules", "vinext", "dist", "cli.js");
 
   // The browser packs are generated from the canonical source. Hash only after
   // synchronization so a source-content change can never reuse an old cache key.
@@ -83,7 +83,7 @@ export async function buildRender() {
   // Vinext can retain obsolete hashed chunks across local/reused builds. Only
   // generated output is removed; source content and learner storage stay intact.
   await rm(path.join(root, "dist"), { recursive: true, force: true });
-  await runCommand(vinext, ["build"], { env, timeoutMs: BUILD_TIMEOUT_MS, shell: process.platform === "win32" });
+  await runCommand(process.execPath, [vinextCli, "build"], { env, timeoutMs: BUILD_TIMEOUT_MS });
   await runCommand(process.execPath, ["scripts/write-build-info.mjs"], { env });
   await runCommand(process.execPath, ["scripts/stamp-service-worker.mjs"], { env });
   await runCommand(process.execPath, ["scripts/validate-render.mjs"], { env });

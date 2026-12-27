@@ -2610,7 +2610,7 @@ export default function Home() {
         <button className="sticky-start primary-action setup-start" disabled={sentenceSelectionLoading || availableCount === 0} aria-busy={sentenceSelectionLoading} onClick={() => startSentenceSession()}>{sentenceSelectionLoading ? "正在加载句子…" : "开始学习句子"}</button>
       </div>
       {sentenceLoadError && sentencePacksIncomplete && <div className="sentence-load-error" role="alert"><span>{networkOnline ? "部分句库尚未载入，已有内容和本机记录仍保留。可以先重试；仍失败时再重新载入页面。" : "当前处于离线状态，已缓存的句子仍可使用；联网后会自动补全。"}</span><div className="sentence-load-actions"><button onClick={retrySentenceContent}>重试缺少的句库</button><button onClick={() => window.location.reload()}>重新载入页面</button></div></div>}
-      <details className="setup-disclosure sentence-range" open={sentenceRangeOpen} onToggle={(event) => setSentenceRangeOpen(event.currentTarget.open)}><summary><div><b>练习范围</b><small>{sentenceBand === "short" ? "短句" : sentenceBand === "medium" ? "常用句" : "长句"} · {sentenceCategories.find((item) => item.id === sentenceCategory)?.label}</small></div><span aria-hidden="true">⌄</span></summary><div className="setup-disclosure-body">
+      <details className="setup-disclosure sentence-range" open={sentenceRangeOpen} onToggle={(event) => setSentenceRangeOpen(event.currentTarget.open)}><summary><div><b>练习范围</b><small>{sentenceMode === "speak" ? "看中文说英文" : "英文卡片"} · {sentenceBand === "short" ? "短句" : sentenceBand === "medium" ? "常用句" : "长句"} · {sentenceCategories.find((item) => item.id === sentenceCategory)?.label}</small></div><span aria-hidden="true">⌄</span></summary><div className="setup-disclosure-body">
       {renderSentencePracticeMethods()}
       <div className="setup-block"><h2>选择句子长度</h2><div className="sentence-band-switch">
         {(["short", "medium", "long"] as const).map((band) => <button key={band} className={sentenceBand === band ? "selected" : ""} aria-pressed={sentenceBand === band} onClick={() => { setSentenceBand(band); setSentenceSavedOnly(false); setSentenceReviewOnly(false); setSentenceSearch(""); setSentenceResultLimit(30); }}>{band === "short" ? "短句" : band === "medium" ? "常用句" : "长句"}<small>{band === "short" ? "2–7 词" : band === "medium" ? "8–12 词" : "13–18 词"}</small></button>)}
@@ -2638,7 +2638,7 @@ export default function Home() {
   const renderSentenceCards = () => (
     <section className="page learn-page sentence-learn-page immersive-learning" aria-label="句子学习">
       <header className="compact-header"><button className="round-button" onClick={restoreSentenceSetupPreferences} aria-label="返回句库设置并保留进度">‹</button><div className="sentence-utility-actions"><button className="round-button sentence-slow" disabled={!currentSentence || (sentenceMode === "speak" && !sentenceTranslationOpen)} onClick={() => currentSentence && playSpeech(currentSentence.text, .68)} aria-label="慢速播放">0.7×</button>{currentSentence && <button className={`round-button sentence-bookmark${currentSentenceSaved ? " saved" : ""}`} aria-label={currentSentenceSaved ? "取消收藏" : "收藏句子"} onKeyDown={preventRepeatedButtonActivation} onClick={() => setSentenceSaved((items) => currentSentenceSaved ? items.filter((id) => id !== currentSentence.id) : [...items, currentSentence.id])}>{currentSentenceSaved ? "★" : "☆"}</button>}</div></header>
-      {sentenceLoadError ? <div className="sentence-card-loading sentence-card-error" role="alert"><div><b>{networkOnline ? "这组句子暂时无法恢复" : "网络已断开，联网后会自动恢复这组句子"}</b><button onClick={() => window.location.reload()}>重新载入页面</button></div></div> : sentenceLoading || !currentSentence ? <div className="sentence-card-loading" role="status">正在恢复这组句子…</div> : <div key={currentSentence.id} className="sentence-card sentence-study-card" onTouchStart={beginCardSwipe} onTouchEnd={(event) => endCardSwipe(event, moveSentence)} onTouchCancel={() => { touchStart.current = null; }}>
+      {sentenceLoadError ? <div className="sentence-card-loading sentence-card-error" role="alert"><div><b>{networkOnline ? "这组句子暂时无法恢复" : "网络已断开，联网后会自动恢复这组句子"}</b><div className="sentence-load-actions"><button onClick={retrySentenceContent}>重试加载句子</button><button className="secondary-reload" onClick={() => window.location.reload()}>重新载入页面</button></div></div></div> : sentenceLoading || !currentSentence ? <div className="sentence-card-loading" role="status">正在恢复这组句子…</div> : <div key={currentSentence.id} className="sentence-card sentence-study-card" onTouchStart={beginCardSwipe} onTouchEnd={(event) => endCardSwipe(event, moveSentence)} onTouchCancel={() => { touchStart.current = null; }}>
         <div className={`sentence-copy${sentenceMode === "speak" ? " sentence-recall" : ""}`}>
           {sentenceMode === "bilingual" ? <><p lang="en" className="sentence-english">{currentSentence.text}</p><div className="sentence-translation" lang="zh-CN">{currentSentence.translation}</div></> : <><div className="speak-prompt"><p lang="zh-CN">{currentSentence.translation}</p></div>{sentenceTranslationOpen && <div id={`sentence-answer-${currentSentence.id}`} ref={sentenceAnswerRef} className="speak-answer" tabIndex={-1} role="status" aria-label="英文答案" aria-live="polite" aria-atomic="true"><p lang="en" className="sentence-english">{currentSentence.text}</p></div>}</>}
         </div>
@@ -2758,7 +2758,18 @@ export default function Home() {
     </section>;
   };
 
-  const renderLearnSetup = () => (
+  const renderLearnSetup = () => {
+    const canResumeOtherWordPath = Boolean(
+      pausedWordSession
+      && pausedWordSession.mode === "free"
+      && pausedWordSession.kind !== "lookup"
+      && pausedWordSession.path !== path
+      && hasUnfinishedRatings(pausedWordSession.wordIds, pausedWordSession.ratings),
+    );
+    const pausedWordPathLabel = pausedWordSession?.path === "frequency"
+      ? "NGSL 高频顺序"
+      : scenes.find((scene) => scene.id === pausedWordSession?.path)?.name ?? "上次范围";
+    return (
     <section className="page setup-page simple-setup">
       {commonHeader("单词", "随时开始，随时继续")}
       <div className="setup-start-panel">
@@ -2769,6 +2780,7 @@ export default function Home() {
       <div className="setup-block"><h2>选择词汇路线</h2><button className={`path-card ${path === "frequency" ? "selected" : ""}`} aria-pressed={path === "frequency"} onClick={() => selectPath("frequency")}><span className="path-icon">NG</span><div><b>NGSL 高频顺序</b><small>官方 1.2 版 · 共 {ngslMeta.count.toLocaleString()} 个通用词</small></div><i>{path === "frequency" ? "✓" : "›"}</i></button>
         <div className="scene-list">{scenes.map((scene) => <button key={scene.id} className={path === scene.id ? "selected" : ""} aria-pressed={path === scene.id} onClick={() => selectPath(scene.id)}><span style={{ background: scene.color }}>{scene.icon}</span><div><b>{scene.name}</b><small>{scene.subtitle}</small></div><i>{path === scene.id ? "✓" : "›"}</i></button>)}</div>
       </div>
+      {canResumeOtherWordPath && <button className="sentence-review-start word-resume-action" onClick={resumeWordSession}>继续上次练习（{pausedWordPathLabel}）</button>}
       </div></details>
       <details className="setup-disclosure word-find" open={wordBrowserOpen} onToggle={(event) => setWordBrowserOpen(event.currentTarget.open)}><summary><div><b>查单词</b><small>搜索中英文 · 浏览完整 NGSL 词库</small></div><span aria-hidden="true">⌄</span></summary><div className="setup-disclosure-body">
       <div ref={wordBrowserRef} tabIndex={-1} className="setup-block library-block"><div className="row-heading"><h2>浏览完整词库</h2><small>{normalized(librarySearch) ? `全库 · ${bandWords.length} 个结果` : `${bandWords.length} 个结果`}</small></div>
@@ -2781,13 +2793,14 @@ export default function Home() {
       </div></details>
       <p className="setup-footnote">进度自动保存在本机，可在首页的“记录与设置”备份。</p>
     </section>
-  );
+    );
+  };
 
   const renderCards = () => {
     const singleWordLookup = wordSessionKind === "lookup" && sessionMode === "free" && sessionWords.length === 1;
     return (
     <section className="page learn-page immersive-learning" aria-label="单词学习">
-      <header className="compact-header"><button className={singleWordLookup ? "library-back" : "round-button"} onClick={() => singleWordLookup ? returnToWordLibrary() : openLearningSetup()} aria-label={singleWordLookup ? "返回词库" : "退出学习并保留进度"}>{singleWordLookup ? "‹ 词库" : "‹"}</button><button className="round-button" onClick={() => playSpeech(current.example, .72)} aria-label="慢速播放">0.7×</button></header>
+      <header className="compact-header"><button className={singleWordLookup ? "library-back" : "round-button"} onClick={() => singleWordLookup ? returnToWordLibrary() : openLearningSetup()} aria-label={singleWordLookup ? "返回词库" : "退出学习并保留进度"}>{singleWordLookup ? "‹ 词库" : "‹"}</button><button className="round-button word-slow" onClick={() => playSpeech(current.example, .72)} aria-label="慢速播放">0.7×</button></header>
       <div key={current.id} className="word-card" onTouchStart={beginCardSwipe} onTouchEnd={(event) => endCardSwipe(event, moveCard)} onTouchCancel={() => { touchStart.current = null; }}>
         <div className="card-topline"><span className="scene-pill">{sessionPath === "frequency" ? current.rank ? `NGSL #${current.rank}` : "实用场景词组" : `${scenes.find((scene) => scene.id === sessionPath)?.icon} ${scenes.find((scene) => scene.id === sessionPath)?.name}`}</span><button className="sound-button" onClick={() => playSpeech(current.word)} aria-label={`播放 ${current.word} 发音`}>♪</button></div>
         <div className="word-heading"><h2 lang="en" className={current.word.length > 12 ? "long" : ""} ref={wordHeadingRef} tabIndex={-1}>{current.word}</h2><p>{current.phonetic || "点击右上角听发音"}</p><strong>{current.meaning}</strong>{current.exampleForm && current.exampleForm !== current.word && <small>句中形式：{current.exampleForm}</small>}</div><div className="card-divider" />
@@ -2875,6 +2888,7 @@ export default function Home() {
     const reviewWords = reviewView === "due" ? dueWords : wordbookWords;
     const safeReviewIndex = Math.min(reviewIndex, Math.max(reviewWords.length - 1, 0));
     const reviewWord = reviewWords[safeReviewIndex] ?? null;
+    const longReviewWord = Boolean(reviewWord && reviewWord.word.length > 12);
     const answerOpen = reviewWord ? reviewRevealedWordId === reviewWord.id : false;
     return <section className="page review-page">{commonHeader("复习", "把不熟悉的再练一次")}
       <p className="page-intro">按记忆强度安排间隔，容易忘的词会更早出现。</p>
@@ -2882,7 +2896,7 @@ export default function Home() {
       <div className="segment-control" role="group" aria-label="复习内容"><button className={reviewView === "due" ? "selected" : ""} aria-pressed={reviewView === "due"} onClick={() => { setReviewView("due"); setReviewIndex(0); setReviewRevealedWordId(null); }}>今日复习 <span>{dueWords.length}</span></button><button className={reviewView === "wordbook" ? "selected" : ""} aria-pressed={reviewView === "wordbook"} onClick={() => { setReviewView("wordbook"); setReviewIndex(0); setReviewRevealedWordId(null); }}>生词本 <span>{wordbookWords.length}</span></button></div>
       {reviewWord ? <div className="review-card">
         <div className="review-top"><span>{reviewView === "due" ? "先回忆，再揭晓答案" : "先尝试回忆这个词"}</span><button aria-label={`播放 ${reviewWord.word} 发音`} onClick={() => playSpeech(reviewWord.word)}>♪</button></div>
-        <h2 ref={reviewHeadingRef} tabIndex={-1} lang="en">{reviewWord.word}</h2><p>{reviewWord.phonetic || "点击播放发音"}</p>
+        <h2 ref={reviewHeadingRef} tabIndex={-1} lang="en" className={longReviewWord ? "long" : ""}>{reviewWord.word}</h2><p>{reviewWord.phonetic || "点击播放发音"}</p>
         {answerOpen ? <div id={`review-answer-${reviewWord.id}`} ref={reviewAnswerRef} className="review-answer" tabIndex={-1} role="status" aria-live="polite"><strong>{reviewWord.meaning}</strong><div className="mini-example"><p lang="en">{highlightedExample(reviewWord)}</p><small>{reviewWord.translation}</small></div></div> : <button className="review-reveal" aria-expanded="false" aria-controls={`review-answer-${reviewWord.id}`} onClick={() => revealReviewAnswer(reviewWord.id)}>显示答案</button>}
         <div className="review-pager" role="group" aria-label="切换复习词"><button aria-label="上一个复习词" disabled={safeReviewIndex === 0} onClick={() => { setReviewIndex(safeReviewIndex - 1); setReviewRevealedWordId(null); }}>‹</button><span>{safeReviewIndex + 1} / {reviewWords.length}</span><button aria-label="下一个复习词" disabled={safeReviewIndex === reviewWords.length - 1} onClick={() => { setReviewIndex(safeReviewIndex + 1); setReviewRevealedWordId(null); }}>›</button></div>
       </div> : <div className="empty-state"><span>✓</span><h2 ref={reviewHeadingRef} tabIndex={-1}>{reviewView === "due" ? (nextReviewDue !== null ? "暂时没有到期的词" : hasWordStudyHistory ? "当前没有待复习的词" : "还没有需要复习的词") : "生词本还是空的"}</h2><p>{reviewView === "due" ? (nextReviewDue !== null ? <>下次复习<strong className="next-review-time">{formatReviewDue(nextReviewDue, todayKey)}</strong>到时会自动出现在这里，也可以先去学习新词。</> : hasWordStudyHistory ? "继续学习新词，系统会安排下一次复习。" : "先学习单词并标记掌握程度，系统会按记忆规律安排复习。") : "标记“还不熟悉”的词会出现在这里。"}</p><button onClick={() => openLearningSetup()}>去学习新词</button></div>}

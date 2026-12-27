@@ -8,7 +8,7 @@ const sourcePath = resolve(root, "app/ngsl-data.ts");
 const packPaths = [1, 2, 3].map((pack) => resolve(root, `public/data/ngsl-words-${pack}.json`));
 const source = await readFile(sourcePath, "utf8");
 const records = source
-  .split("\n")
+  .split(/\r?\n/)
   .filter((line) => line.startsWith("  {") && line.endsWith(","))
   .map((line) => JSON.parse(line.trim().slice(0, -1)));
 
@@ -24,7 +24,7 @@ if (writeMode) {
 } else {
   const current = await Promise.all(packPaths.map((path) => readFile(path, "utf8")));
   current.forEach((content, index) => {
-    if (content !== serialized[index]) throw new Error(`NGSL pack ${index + 1} is out of date; run scripts/sync-ngsl-packs.mjs --write`);
+    if (content.replace(/\r\n/g, "\n") !== serialized[index]) throw new Error(`NGSL pack ${index + 1} is out of date; run scripts/sync-ngsl-packs.mjs --write`);
   });
   console.log("NGSL data packs match the canonical generated source");
 }

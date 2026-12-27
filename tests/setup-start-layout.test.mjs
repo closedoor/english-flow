@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFile} from 'node:fs/promises';
-const page=await readFile(new URL('../app/page.tsx',import.meta.url),'utf8');
-const css=await readFile(new URL('../app/globals.css',import.meta.url),'utf8');
+const page=(await readFile(new URL('../app/page.tsx',import.meta.url),'utf8')).replace(/\r\n/g,'\n');
+const css=(await readFile(new URL('../app/globals.css',import.meta.url),'utf8')).replace(/\r\n/g,'\n');
 for(const [name,next,id,label] of [['renderLearnSetup','renderCards','word-session-choice','开始学习'],['renderPatternSetup','renderPatternCards','pattern-session-choice','开始句型替换练习']]){
   test(`${name} keeps one start and its live summary directly below the header`,()=>{
     const section=page.split(`  const ${name} =`)[1].split(`  const ${next} =`)[0];

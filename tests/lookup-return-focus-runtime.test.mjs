@@ -4,7 +4,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 import ts from 'typescript';
 
-const page=await readFile(new URL('../app/page.tsx',import.meta.url),'utf8');
+const page=(await readFile(new URL('../app/page.tsx',import.meta.url),'utf8')).replace(/\r\n/g,'\n');
 const start=page.lastIndexOf('  useEffect(() => {',page.indexOf('// A shorter new article can clamp scroll'));
 const end=page.indexOf('\n\n  useEffect(() => {',start+1);
 assert.ok(start>=0&&end>start,'Extract the actual navigation effect');
