@@ -955,6 +955,10 @@ button:focus-visible,input:focus-visible,a:focus-visible,[tabindex="-1"]:focus-v
   background: #17634f;
   box-shadow: 0 4px 12px rgba(23, 99, 79, .18);
 }
+.immersive-learning .word-heading small {
+  background: #eef3f1;
+  color: #465a54;
+}
 .immersive-learning .chips span {
   border: 1px solid #e4e7e2;
   background: #f6f7f4;
@@ -1027,13 +1031,19 @@ button:focus-visible,input:focus-visible,a:focus-visible,[tabindex="-1"]:focus-v
 
 /* Tactile micro-interactions (strictly gated for prefers-reduced-motion) */
 @media (prefers-reduced-motion: no-preference) {
-  @keyframes ef-card-fade {
-    from { opacity: .68; }
-    to { opacity: 1; }
+  @keyframes ef-card-settle {
+    from { box-shadow: 0 2px 8px rgba(23, 99, 79, .10), 0 0 0 2px rgba(23, 99, 79, .09); }
+    to { box-shadow: 0 14px 34px rgba(39, 50, 65, .08); }
   }
-  .immersive-learning > .word-card,
+  @keyframes ef-sentence-card-settle {
+    from { box-shadow: 0 2px 8px rgba(49, 36, 91, .10), 0 0 0 2px rgba(81, 70, 135, .10); }
+    to { box-shadow: 0 2px 8px rgba(49, 36, 91, .04), 0 14px 32px rgba(49, 36, 91, .07); }
+  }
+  .immersive-learning > .word-card {
+    animation: ef-card-settle .18s ease-out;
+  }
   .sentence-learn-page .sentence-copy {
-    animation: ef-card-fade .16s ease-out;
+    animation: ef-sentence-card-settle .18s ease-out;
   }
   .setup-disclosure > summary > span,
   .records-page .setup-details > summary::after {
