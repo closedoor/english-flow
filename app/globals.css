@@ -780,3 +780,288 @@ button:focus-visible,input:focus-visible,a:focus-visible,[tabindex="-1"]:focus-v
     min-height: calc(100dvh - 20px);
   }
 }
+
+/* Batch 2: unified visual system (Word Green x Sentence Purple), crisp SVG icons, and tactile polish. */
+.ui-icon {
+  display: block;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+.nav-icon { width: 21px; height: 21px; }
+.row-arrow { width: 17px; height: 17px; opacity: .75; }
+.chevron-icon { width: 18px; height: 18px; }
+.search-icon { width: 18px; height: 18px; }
+.speaker-icon { width: 19px; height: 19px; }
+.star-icon { width: 20px; height: 20px; }
+.week-check-icon { width: 15px; height: 15px; }
+.empty-check-icon { width: 32px; height: 32px; }
+
+.bottom-nav button > span {
+  display: grid;
+  place-items: center;
+  height: 24px;
+}
+.bottom-nav button.active {
+  background: #e1f2ea;
+  color: #155642;
+}
+.bottom-nav button.active .nav-icon {
+  stroke-width: 2.15;
+}
+
+.round-button,
+.sound-button,
+.example-box button,
+.review-top button,
+.review-pager button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+
+.setup-disclosure > summary > span {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+}
+.library-search > span,
+.sentence-search > span {
+  display: grid;
+  place-items: center;
+  color: #64746f;
+}
+
+/* Horizontal safe-area protection on all standard screens */
+.page {
+  padding-inline: max(20px, var(--safe-left, env(safe-area-inset-left))) max(20px, var(--safe-right, env(safe-area-inset-right)));
+}
+@media (max-width: 360px) {
+  .page {
+    padding-inline: max(15px, var(--safe-left, env(safe-area-inset-left))) max(15px, var(--safe-right, env(safe-area-inset-right)));
+  }
+}
+
+/* Non-immersive toast stack sits cleanly above the 74px bottom nav */
+.phone-stage:not(.is-immersive) .status-toast-stack {
+  bottom: calc(86px + var(--safe-bottom, env(safe-area-inset-bottom)));
+}
+
+/* Home dashboard polish */
+.home-week {
+  border: 1px solid rgba(255, 255, 255, .10);
+  background: radial-gradient(ellipse at 105% -5%, #2f7d66 0%, transparent 56%), linear-gradient(155deg, #16443c 0%, #133932 100%);
+  box-shadow: 0 14px 30px rgba(21, 63, 56, .18);
+}
+.dashboard-progress-list {
+  border-color: #e1e6e0;
+  box-shadow: 0 2px 6px rgba(22, 51, 43, .03), 0 10px 24px rgba(22, 51, 43, .05);
+}
+.dashboard-progress-track {
+  height: 6px;
+}
+.dashboard-progress-row > span:last-child,
+.dashboard-review-grid > button > i,
+.home-settings-entry > span {
+  display: grid;
+  place-items: center;
+}
+.dashboard-review-grid > button {
+  border-color: #e1e6e0;
+  box-shadow: 0 2px 6px rgba(22, 51, 43, .025), 0 8px 20px rgba(22, 51, 43, .04);
+}
+.dashboard-review-grid > .home-review-entry.has-due {
+  border-color: #b7dacb;
+  background: linear-gradient(145deg, #f3faf7 0%, #ffffff 72%);
+}
+.dashboard-review-grid > .home-review-entry.has-due > small {
+  color: #17634f;
+  font-weight: 700;
+}
+.home-settings-entry {
+  min-height: 52px;
+  padding: 12px 15px;
+  border: 1px solid #e1e5df;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, .86);
+  color: #3d4d5e;
+  font-weight: 650;
+}
+
+/* Word green setup consistency */
+.setup-page.simple-setup .avatar-button {
+  background: #17634f;
+}
+.simple-setup .setup-start {
+  box-shadow: 0 8px 20px rgba(23, 99, 79, .22);
+}
+.setup-disclosure {
+  border-color: #e0e5df;
+  box-shadow: 0 2px 6px rgba(22, 51, 43, .025), 0 6px 16px rgba(22, 51, 43, .035);
+}
+
+/* Sentence purple visual system unification (WCAG AA verified) */
+.sentence-page.simple-setup .setup-start {
+  box-shadow: 0 8px 20px rgba(81, 70, 135, .24);
+}
+.sentence-page .practice-methods button.selected {
+  border-color: #6b5ca8;
+  background: #f3f0fa;
+  box-shadow: 0 0 0 1px #6b5ca8;
+}
+.sentence-page .practice-methods button.selected > span {
+  background: #e6e0f7;
+  color: #463b78;
+}
+.sentence-page .practice-methods button.selected::after {
+  color: #514687;
+}
+.sentence-page .sentence-band-switch button.selected {
+  color: #3a3066;
+}
+.sentence-page .sentence-categories button.selected,
+.sentence-page .sentence-summary > button.selected {
+  border-color: #7c6db8;
+  background: #f2eef9;
+  color: #463b78;
+}
+.sentence-page .sentence-search:focus-within {
+  border-color: #7c6db8;
+  box-shadow: 0 0 0 3px rgba(81, 70, 135, .14);
+}
+.sentence-page .sentence-review-start,
+.sentence-page .browser-switch,
+.sentence-page .sentence-result-list > button.library-more {
+  border-color: #d6ccec;
+  background: #f3f0fa;
+  color: #463b78;
+}
+.sentence-page .setup-disclosure > summary:focus-visible,
+.sentence-page .setup-source > summary:focus-visible {
+  outline-color: #514687;
+}
+.sentence-page .sentence-source a {
+  color: #514687;
+}
+.sentence-page .setup-disclosure > summary:hover {
+  background: #f8f6fc;
+}
+
+/* Immersive cards & review visual craft */
+.immersive-learning .sound-button {
+  background: #17634f;
+  box-shadow: 0 4px 12px rgba(23, 99, 79, .18);
+}
+.immersive-learning .chips span {
+  border: 1px solid #e4e7e2;
+  background: #f6f7f4;
+  color: #2c3e4f;
+}
+.immersive-learning .example-box button {
+  background: rgba(23, 99, 79, .08);
+  color: #17634f;
+}
+.immersive-learning .word-card-actions {
+  border-top-color: #e6ebe7;
+  box-shadow: 0 -6px 20px rgba(23, 36, 59, .035);
+}
+.sentence-learn-page .sentence-utility-actions > .sentence-slow:disabled,
+.sentence-learn-page .sentence-card-actions .sentence-pager > .sentence-replay:disabled {
+  opacity: .36;
+  box-shadow: none;
+}
+.sentence-learn-page .sentence-copy {
+  box-shadow: 0 2px 8px rgba(49, 36, 91, .04), 0 14px 32px rgba(49, 36, 91, .07);
+}
+.sentence-learn-page .sentence-card-actions .sentence-pager > .sentence-replay {
+  box-shadow: 0 6px 16px rgba(81, 70, 135, .24);
+}
+.sentence-learn-page .primary-action.is-mastered {
+  background: #352c61;
+}
+
+/* Review card & spaced-repetition button semantics */
+.review-card {
+  border-color: #e1e6e0;
+  box-shadow: 0 2px 8px rgba(32, 46, 61, .035), 0 14px 32px rgba(32, 46, 61, .06);
+}
+.review-top button {
+  background: #17634f;
+  box-shadow: 0 4px 12px rgba(23, 99, 79, .18);
+}
+.review-pager button {
+  border: 1px solid #e4e6e2;
+  background: #f7f8f5;
+  color: #344557;
+}
+.rating-grid button:nth-child(1) {
+  border-color: #f0cbc0;
+  background: #fff2ed;
+  color: #963f2a;
+}
+.rating-grid button:nth-child(2) {
+  border-color: #ebd5a7;
+  background: #fff8e8;
+  color: #7d4d10;
+}
+.rating-grid button:nth-child(3) {
+  border-color: #bfe0d3;
+  background: #ebf7f2;
+  color: #19624b;
+}
+.rating-grid button:nth-child(4) {
+  border-color: #bed9ea;
+  background: #ecf5fb;
+  color: #1c5577;
+}
+
+/* Modal dialogs & sheets polish */
+.discard-dialog,
+.install-sheet {
+  border: 1px solid rgba(255, 255, 255, .65);
+  box-shadow: 0 24px 64px rgba(17, 27, 42, .22);
+}
+
+/* Tactile micro-interactions (strictly gated for prefers-reduced-motion) */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes ef-card-fade {
+    from { opacity: .68; }
+    to { opacity: 1; }
+  }
+  .immersive-learning > .word-card,
+  .sentence-learn-page .sentence-copy {
+    animation: ef-card-fade .16s ease-out;
+  }
+  .setup-disclosure > summary > span,
+  .records-page .setup-details > summary::after {
+    transition: transform .18s ease;
+  }
+  .dashboard-progress-track em {
+    transition: width .3s ease;
+  }
+  .primary-action,
+  .secondary-action,
+  .reveal-answer,
+  .round-button,
+  .sound-button,
+  .sentence-pager button,
+  .rating-grid button,
+  .review-reveal,
+  .sentence-review-start,
+  .backup-actions button {
+    transition: transform .12s ease, background-color .15s ease, border-color .15s ease, box-shadow .15s ease;
+  }
+  .primary-action:not(:disabled):active,
+  .secondary-action:not(:disabled):active,
+  .reveal-answer:not(:disabled):active,
+  .round-button:not(:disabled):active,
+  .sound-button:not(:disabled):active,
+  .sentence-pager button:not(:disabled):active,
+  .rating-grid button:not(:disabled):active,
+  .review-reveal:not(:disabled):active {
+    transform: scale(.975);
+  }
+}
