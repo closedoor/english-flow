@@ -1182,3 +1182,32 @@ button:focus-visible,input:focus-visible,a:focus-visible,[tabindex="-1"]:focus-v
     animation: ef-sentence-speak-ring 1.6s ease-out infinite;
   }
 }
+
+/* Batch 4: cold-start loading indicator polish. */
+.app-loading {
+  padding: 24px;
+  text-align: center;
+}
+.app-loading .loading-mark {
+  background: linear-gradient(155deg, #1b594b 0%, #133932 100%);
+  box-shadow: 0 14px 30px rgba(21, 63, 56, .22);
+}
+.loading-progress {
+  width: min(196px, 68%);
+  height: 5px;
+  margin-top: 8px;
+  border-radius: 999px;
+  background: #e3e8e4;
+  overflow: hidden;
+}
+.loading-progress span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: #17634f;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .loading-progress span {
+    transition: width .24s ease;
+  }
+}

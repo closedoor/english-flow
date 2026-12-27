@@ -2,7 +2,7 @@ import { verifyIPhoneLayout } from './iphone-layout-check.mjs';
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { navigate } from './browser-navigation.mjs';
-import { selectSentenceMethod } from './browser-disclosures.mjs';
+import { openSetupDetails, selectSentenceMethod } from './browser-disclosures.mjs';
 import { settleLearningStorage } from './storage-settlement-checks.mjs';
 
 if (!process.env.PLAYWRIGHT_MODULE) throw Error('Set PLAYWRIGHT_MODULE; see TESTING.md.');
@@ -167,6 +167,79 @@ for (const engine of engines) {
     await dialog.waitFor({ state: 'hidden' });
     assert.deepEqual(await records(page), before, 'Canceling reset must preserve every learning-record field');
   }, { largeText: true });
+
+  await check('review-example-audio-search-clear-and-speech-check-hierarchy', async page => {
+    await navigate(page, '单词');
+    await page.getByRole('button', { name: '开始学习', exact: true }).click();
+    await page.locator('.word-card').waitFor();
+    await page.getByRole('button', { name: '还不熟悉', exact: true }).click();
+    await navigate(page, '首页');
+    await page.locator('.home-review-entry.has-due').waitFor();
+    await page.locator('.home-review-entry').click();
+    await page.locator('.review-card').waitFor();
+    await page.getByRole('button', { name: '显示答案', exact: true }).click();
+    const exampleText = await page.locator('.mini-example p').innerText();
+    const beforeReviewAudio = await records(page);
+    await page.evaluate(() => { window.__polishSpeech.length = 0; });
+    await page.getByRole('button', { name: '播放例句', exact: true }).click();
+    await page.waitForFunction(() => window.__polishSpeech.length > 0);
+    assert.equal((await page.evaluate(() => window.__polishSpeech[0])).text, exampleText);
+    assert.deepEqual(await records(page), beforeReviewAudio);
+
+    await navigate(page, '单词');
+    await openSetupDetails(page, '.word-find');
+    const wordInput = page.getByRole('searchbox', { name: '搜索词库', exact: true });
+    await wordInput.fill('time');
+    await page.getByRole('button', { name: '清空词库搜索', exact: true }).click();
+    assert.equal(await wordInput.inputValue(), '');
+
+    await navigate(page, '句子');
+    assert.match(await page.locator('.sentence-range > summary').innerText(), /英文卡片/);
+    await openSetupDetails(page, '.sentence-find');
+    const sentenceInput = page.getByRole('searchbox', { name: '搜索长短句', exact: true });
+    await sentenceInput.fill('water');
+    await page.getByRole('button', { name: '清空句子搜索', exact: true }).click();
+    assert.equal(await sentenceInput.inputValue(), '');
+
+    await navigate(page, '进度');
+    await openSetupDetails(page, '.speech-check');
+    assert.equal(await page.locator('.speech-check-primary button').count(), 2);
+    assert.equal(await page.locator('.speech-check-secondary button').count(), 2);
+    for (const button of await page.locator('.speech-check button').all()) {
+      const box = await button.boundingBox();
+      assert.ok(box && box.height >= 44 && box.x >= 0 && box.x + box.width <= 320);
+    }
+    await noHorizontalOverflow(page);
+  }, { width: 320, height: 568 });
+
+  await check('desktop-arrow-keys-and-bottom-nav-anchor-stay-consistent', async page => {
+    const navBottom = await page.locator('.bottom-nav').evaluate(el => Math.abs(el.getBoundingClientRect().bottom - window.innerHeight));
+    assert.ok(navBottom <= 1, `Desktop bottom nav should anchor flush to viewport bottom (delta=${navBottom})`);
+
+    await navigate(page, '单词');
+    await page.getByRole('button', { name: '开始学习', exact: true }).click();
+    await page.locator('.word-card').waitFor();
+    const firstWord = await page.locator('.word-heading h2').innerText();
+    await page.keyboard.press('ArrowRight');
+    await page.waitForFunction(prev => document.querySelector('.word-heading h2')?.textContent !== prev, firstWord);
+    await page.keyboard.press('ArrowLeft');
+    await page.waitForFunction(prev => document.querySelector('.word-heading h2')?.textContent === prev, firstWord);
+
+    await page.getByRole('button', { name: '退出学习并保留进度', exact: true }).click();
+    await navigate(page, '句子');
+    await selectSentenceMethod(page, '看中文说英文');
+    assert.match(await page.locator('.sentence-range > summary').innerText(), /看中文说英文/);
+    await page.waitForFunction(() => { const start = document.querySelector('.sentence-page .setup-start'); return start && !start.disabled; });
+    await page.getByRole('button', { name: '开始学习句子', exact: true }).click();
+    await page.locator('.sentence-study-card').waitFor();
+    await page.getByRole('button', { name: '我说好了，查看英文答案', exact: true }).click();
+    await page.locator('.sentence-english').waitFor();
+    await page.evaluate(() => { window.__polishSpeech.length = 0; });
+    await page.keyboard.press('ArrowRight');
+    await page.waitForFunction(() => document.querySelectorAll('.sentence-english').length === 0);
+    assert.equal(await page.locator('.sentence-slow').isDisabled(), true);
+    assert.deepEqual(await page.evaluate(() => window.__polishSpeech), []);
+  }, { width: 1280, height: 800 });
 
   for (const orientation of ['portrait', 'landscape']) {
     const name = 'iphone-17-pro-max-' + orientation;

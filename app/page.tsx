@@ -2935,8 +2935,41 @@ export default function Home() {
   );
 
   const immersiveCards = (tab === "learn" && learnStage === "cards") || (tab === "sentences" && sentenceSection === "library" && sentenceStage === "cards");
+  const cardArrowNavigationActive = hydrated && !hasOpenDialog && (
+    (tab === "learn" && learnStage === "cards" && sessionWords.length > 1)
+    || (tab === "sentences" && sentenceSection === "library" && sentenceStage === "cards" && sentenceSessionItems.length > 1)
+    || (tab === "review" && reviewWordsForSpeech.length > 1)
+  );
 
-  if (!wordData || !hydrated) return <main className="app-shell"><div className="phone-stage app-loading" role={storageReadError ? "alert" : "status"} aria-live="polite"><div className="loading-mark" aria-hidden="true">EN</div><b>{storageReadError ? "学习记录暂时无法读取" : wordDataLoadError ? "核心词库暂时没有加载成功" : "词流英语"}</b><span>{storageReadError ? "已暂停恢复和保存，现有记录没有被覆盖。请确认浏览器允许本机存储后重试。" : wordDataLoadError ? (networkOnline ? "已保存成功下载的数据；可以先重试缺少部分，仍失败时再重新载入页面。" : "当前处于离线状态，联网后会自动继续载入。") : wordDataLoadedPacks ? `核心词库已加载 ${wordDataLoadedPacks}/3，正在继续…` : "正在载入核心词库并恢复学习进度…"}</span>{storageReadError ? <div className="app-loading-actions"><button onClick={() => { setStorageReadError(false); setStorageReadAttempt((value) => value + 1); }}>重试读取记录</button><button onClick={() => window.location.reload()}>重新载入页面</button></div> : wordDataLoadError && <div className="app-loading-actions"><button disabled={!networkOnline} onClick={() => { setWordDataLoadError(false); setWordDataLoadedPacks(0); setWordDataLoadAttempt((value) => value + 1); }}>重试核心词库</button><button onClick={() => window.location.reload()}>重新载入页面</button></div>}</div></main>;
+  useEffect(() => {
+    if (!cardArrowNavigationActive) return;
+    const handleCardArrows = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
+      const direction = event.key === "ArrowLeft" ? -1 : 1;
+      if (tab === "learn" && learnStage === "cards") {
+        event.preventDefault();
+        moveCard(direction);
+      } else if (tab === "sentences" && sentenceSection === "library" && sentenceStage === "cards") {
+        event.preventDefault();
+        moveSentence(direction);
+      } else if (tab === "review") {
+        const safeIndex = Math.min(reviewIndex, Math.max(reviewWordsForSpeech.length - 1, 0));
+        const nextIndex = Math.min(Math.max(safeIndex + direction, 0), reviewWordsForSpeech.length - 1);
+        if (nextIndex !== safeIndex) {
+          event.preventDefault();
+          setReviewIndex(nextIndex);
+          setReviewRevealedWordId(null);
+        }
+      }
+    };
+    document.addEventListener("keydown", handleCardArrows);
+    return () => document.removeEventListener("keydown", handleCardArrows);
+  });
+
+  if (!wordData || !hydrated) return <main className="app-shell"><div className="phone-stage app-loading" role={storageReadError ? "alert" : "status"} aria-live="polite"><div className="loading-mark" aria-hidden="true">EN</div><b>{storageReadError ? "学习记录暂时无法读取" : wordDataLoadError ? "核心词库暂时没有加载成功" : "词流英语"}</b><span>{storageReadError ? "已暂停恢复和保存，现有记录没有被覆盖。请确认浏览器允许本机存储后重试。" : wordDataLoadError ? (networkOnline ? "已保存成功下载的数据；可以先重试缺少部分，仍失败时再重新载入页面。" : "当前处于离线状态，联网后会自动继续载入。") : wordDataLoadedPacks ? `核心词库已加载 ${wordDataLoadedPacks}/3，正在继续…` : "正在载入核心词库并恢复学习进度…"}</span>{!storageReadError && !wordDataLoadError && <div className="loading-progress" aria-hidden="true"><span style={{ width: `${Math.max(14, Math.round((wordDataLoadedPacks / 3) * 100))}%` }} /></div>}{storageReadError ? <div className="app-loading-actions"><button onClick={() => { setStorageReadError(false); setStorageReadAttempt((value) => value + 1); }}>重试读取记录</button><button onClick={() => window.location.reload()}>重新载入页面</button></div> : wordDataLoadError && <div className="app-loading-actions"><button disabled={!networkOnline} onClick={() => { setWordDataLoadError(false); setWordDataLoadedPacks(0); setWordDataLoadAttempt((value) => value + 1); }}>重试核心词库</button><button onClick={() => window.location.reload()}>重新载入页面</button></div>}</div></main>;
 
   const navTabItems = tabItems.map((tabItem) => ({
     ...tabItem,
