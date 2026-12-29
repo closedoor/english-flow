@@ -135,7 +135,7 @@ for (const engine of ['chromium', 'webkit']) {
     const choices = (await sentenceChoices(page)).join(' '); assert.match(choices, /看中文说英文/); assert.match(choices, /常用句/);
     await page.evaluate(() => scrollTo(0, 0));
     await tapStart(page, sentenceStart); await page.locator('.speak-prompt').waitFor(); await settleLearningStorage(page); const session = await saved(page, sentenceKey);
-    assert.equal(session.continuous, true); assert.ok(session.sentenceIds.length > 20); assert.ok(session.sentenceIds.every(id => id > 1000 && id <= 2000));
+    assert.equal(session.continuous, true); assert.ok(session.sentenceIds.length > 20); assert.ok(session.sentenceIds.every(id => (id > 1000 && id <= 2000) || (id >= 11001 && id <= 11110)));
     assert.equal(await page.locator('.sentence-english').count(), 0);
   });
   await check('top-sentence-start-disabled-until-selected-pack-arrives', async (page, context) => {

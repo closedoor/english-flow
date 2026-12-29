@@ -59,7 +59,7 @@ for(const engine of ['chromium','webkit']) {
     await page.locator('.learn-actions .secondary-action').click();
     await page.waitForFunction(()=>Object.keys(JSON.parse(localStorage.getItem('wordflow-sentence-active-session-v1')||'{}').ratings||{}).length===1);
     const before=await page.evaluate(()=>JSON.parse(localStorage.getItem('wordflow-sentence-active-session-v1')));
-    assert.equal(before.continuous,true); assert.equal(before.sentenceIds.length,1000); assert.ok(before.sentenceIds.every(id=>id<=1000));
+    assert.equal(before.continuous,true); assert.equal(before.sentenceIds.length,1115); assert.ok(before.sentenceIds.every(id=>(id>=1&&id<=1000)||(id>=10001&&id<=10115)));
     await page.reload({waitUntil:'domcontentloaded'}); await page.locator('.sentence-study-card').waitFor();
     const after=await page.evaluate(()=>JSON.parse(localStorage.getItem('wordflow-sentence-active-session-v1')));
     assert.deepEqual(after.sentenceIds,before.sentenceIds); assert.deepEqual(after.ratings,before.ratings);
