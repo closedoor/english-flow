@@ -1520,8 +1520,23 @@ export default function Home() {
 
   useEffect(() => {
     if (!hydrated || tab !== "learn" || learnStage !== "cards" || hasOpenDialog) return;
-    const frame = window.requestAnimationFrame(() => wordHeadingRef.current?.focus({ preventScroll: true }));
-    return () => window.cancelAnimationFrame(frame);
+    const focusAtRequest = typeof document !== "undefined" ? document.activeElement : null;
+    let userInteracted = false;
+    const markInteracted = () => { userInteracted = true; };
+    window.addEventListener?.("pointerdown", markInteracted, { passive: true });
+    window.addEventListener?.("keydown", markInteracted, { passive: true });
+    const frame = window.requestAnimationFrame(() => {
+      window.removeEventListener?.("pointerdown", markInteracted);
+      window.removeEventListener?.("keydown", markInteracted);
+      const focused = typeof document !== "undefined" ? document.activeElement : null;
+      if (userInteracted || (focused && focused !== focusAtRequest && focused !== document.body)) return;
+      wordHeadingRef.current?.focus({ preventScroll: true });
+    });
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener?.("pointerdown", markInteracted);
+      window.removeEventListener?.("keydown", markInteracted);
+    };
   }, [current?.id, hasOpenDialog, hydrated, learnStage, tab]);
 
   useEffect(() => {

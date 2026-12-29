@@ -1,10 +1,58 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import vm from "node:vm";
+import ts from "typescript";
 
 const page = (await readFile(new URL("../app/page.tsx", import.meta.url), "utf8")).replace(/\r\n/g, "\n");
 const styles = (await readFile(new URL("../app/globals.css", import.meta.url), "utf8")).replace(/\r\n/g, "\n");
 const speechCheck = (await readFile(new URL("../app/speech-check.tsx", import.meta.url), "utf8")).replace(/\r\n/g, "\n");
+
+test("delayed word-heading focus does not steal focus after learner moves focus or presses a key", () => {
+  const ast = ts.createSourceFile("page.tsx", page, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let effectCode;
+  function visit(node) {
+    if (ts.isCallExpression(node) && node.expression.getText(ast) === "useEffect") {
+      const [callback] = node.arguments;
+      if (callback?.getText(ast).includes("wordHeadingRef.current?.focus")) effectCode = callback.getText(ast);
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(ast);
+  assert.ok(effectCode, "missing wordHeadingRef focus effect");
+  const js = ts.transpileModule(`(${effectCode})`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+
+  const runCase = ({ moveFocusTo, dispatchEvent }) => {
+    const body = { tag: "BODY" };
+    const heading = { tag: "H2", focused: false, focus() { this.focused = true; doc.activeElement = this; } };
+    const doc = { body, activeElement: body };
+    const listeners = new Map();
+    let frameCallback = null;
+    const win = {
+      addEventListener(name, fn) { listeners.set(name, fn); },
+      removeEventListener(name, fn) { if (listeners.get(name) === fn) listeners.delete(name); },
+      requestAnimationFrame(cb) { frameCallback = cb; return 1; },
+      cancelAnimationFrame() { frameCallback = null; },
+    };
+    const cleanup = vm.runInNewContext(js, {
+      hydrated: true, tab: "learn", learnStage: "cards", hasOpenDialog: false,
+      document: doc, window: win, wordHeadingRef: { current: heading },
+    })();
+    if (moveFocusTo) doc.activeElement = moveFocusTo;
+    if (dispatchEvent) listeners.get(dispatchEvent)?.();
+    frameCallback?.();
+    cleanup?.();
+    return { headingFocused: heading.focused, activeElement: doc.activeElement, remainingListeners: listeners.size };
+  };
+
+  assert.equal(runCase({}).headingFocused, true);
+  const button = { tag: "BUTTON" };
+  assert.equal(runCase({ moveFocusTo: button }).headingFocused, false);
+  assert.equal(runCase({ moveFocusTo: button }).activeElement, button);
+  assert.equal(runCase({ dispatchEvent: "keydown" }).headingFocused, false);
+  assert.equal(runCase({ dispatchEvent: "pointerdown" }).headingFocused, false);
+  assert.equal(runCase({}).remainingListeners, 0);
+});
 
 test("card arrow navigation binds keydown listener only when active instead of churning on every render", () => {
   assert.match(page, /const cardArrowHandlerRef = useRef<\(event: KeyboardEvent\) => void>/);
