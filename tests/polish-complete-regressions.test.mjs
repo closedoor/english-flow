@@ -89,5 +89,6 @@ test("sentence purple theming, SVG icons, and contrast/typography hierarchy stay
   assert.match(styles, /\.speech-check-status \.speech-check-meta\s*\{[^}]*font-size:\s*\.75rem/);
   assert.match(styles, /\.source-card \.sentence-source\s*\{[^}]*display:\s*block/);
   assert.match(styles, /\.secondary-action\s*\{[^}]*color:\s*#3f4e60/);
+  assert.match(styles, /\.sentence-summary small\s*\{[^}]*color:\s*#526071/);
   assert.match(styles, /\.simple-header \.eyebrow\s*\{[^}]*letter-spacing:\s*\.03em/);
 });

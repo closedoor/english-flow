@@ -1376,6 +1376,12 @@ button:disabled {
 .sentence-summary > div {
   background: #fafaf8;
 }
+.sentence-summary small {
+  color: #526071;
+}
+.sentence-page .sentence-summary > button.selected small {
+  color: #463b78;
+}
 .sentence-summary > button {
   border-color: #d8d2e8;
   background: #fff;
