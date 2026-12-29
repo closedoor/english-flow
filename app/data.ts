@@ -1,4 +1,4 @@
-export type SceneId = "daily" | "restaurant" | "airport" | "hotel" | "shopping";
+export type SceneId = "airport" | "hotel" | "cafe" | "restaurant" | "daily" | "travel" | "help" | "shopping";
 
 export type WordItem = {
   id: number;
@@ -14,10 +14,13 @@ export type WordItem = {
 };
 
 export const scenes: { id: SceneId; name: string; subtitle: string; icon: string; color: string }[] = [
-  { id: "daily", name: "日常聊天", subtitle: "问候、表达与沟通", icon: "💬", color: "#eef0ff" },
-  { id: "restaurant", name: "餐厅", subtitle: "点餐、口味与结账", icon: "🍽️", color: "#fff0e8" },
   { id: "airport", name: "机场", subtitle: "值机、登机与行李", icon: "✈️", color: "#e7f7f4" },
   { id: "hotel", name: "酒店", subtitle: "入住、房间与服务", icon: "🛎️", color: "#fff7d9" },
+  { id: "cafe", name: "咖啡店", subtitle: "点单、饮品与甜点", icon: "☕", color: "#f6efe7" },
+  { id: "restaurant", name: "餐厅", subtitle: "点餐、口味与结账", icon: "🍽️", color: "#fff0e8" },
+  { id: "daily", name: "日常", subtitle: "问候、表达与沟通", icon: "💬", color: "#eef0ff" },
+  { id: "travel", name: "出行", subtitle: "交通、问路与行程", icon: "🚆", color: "#eaf3ff" },
+  { id: "help", name: "救助", subtitle: "急救、就医与求助", icon: "🆘", color: "#ffecec" },
   { id: "shopping", name: "购物", subtitle: "价格、尺码与付款", icon: "🛍️", color: "#f5eafb" },
 ];
 
@@ -77,12 +80,48 @@ export const curatedWords: WordItem[] = [
   { id: 48, word: "cash", phonetic: "/kæʃ/", meaning: "现金", collocations: ["pay in cash", "cash only"], example: "Do I need to pay in cash?", translation: "我需要用现金付款吗？", scene: "shopping" },
   { id: 49, word: "credit card", phonetic: "/ˈkredɪt kɑːrd/", meaning: "信用卡", collocations: ["pay by credit card", "card number"], example: "Can I pay by credit card?", translation: "我可以用信用卡付款吗？", scene: "shopping" },
   { id: 50, word: "return", phonetic: "/rɪˈtɜːrn/", meaning: "退还；返回", collocations: ["return an item", "return home"], example: "Can I return this if it does not fit?", translation: "如果不合身，我可以退货吗？", scene: "shopping" },
+
+  { id: 51, word: "latte", phonetic: "/ˈlɑːteɪ/", meaning: "拿铁咖啡", collocations: ["iced latte", "hot latte"], example: "Could I get a medium iced latte?", translation: "可以给我一杯中杯冰拿铁吗？", scene: "cafe" },
+  { id: 52, word: "espresso", phonetic: "/eˈspresoʊ/", meaning: "意式浓缩咖啡", collocations: ["double espresso", "single espresso"], example: "I would like a double espresso, please.", translation: "请给我来一份双份浓缩咖啡。", scene: "cafe" },
+  { id: 53, word: "cappuccino", phonetic: "/ˌkæpəˈtʃiːnoʊ/", meaning: "卡布奇诺", collocations: ["hot cappuccino", "order a cappuccino"], example: "She ordered a hot cappuccino with cinnamon.", translation: "她点了一杯加肉桂的热卡布奇诺。", scene: "cafe" },
+  { id: 54, word: "iced coffee", phonetic: "/ˌaɪst ˈkɔːfi/", meaning: "冰咖啡", collocations: ["large iced coffee", "sweet iced coffee"], example: "I usually order an iced coffee in summer.", translation: "夏天我通常会点一杯冰咖啡。", scene: "cafe" },
+  { id: 55, word: "oat milk", phonetic: "/ˈoʊt mɪlk/", meaning: "燕麦奶", collocations: ["with oat milk", "switch to oat milk"], example: "Can you make this with oat milk instead?", translation: "请问这杯可以换成燕麦奶吗？", scene: "cafe" },
+  { id: 56, word: "decaf", phonetic: "/ˈdiːkæf/", meaning: "低因咖啡", collocations: ["decaf coffee", "order decaf"], example: "Do you have decaf options this evening?", translation: "今晚你们有低因咖啡可选吗？", scene: "cafe" },
+  { id: 57, word: "pastry", phonetic: "/ˈpeɪstri/", meaning: "糕点；西点", collocations: ["fresh pastry", "morning pastry"], example: "This bakery makes fresh pastry every morning.", translation: "这家店每天早上都会做新鲜糕点。", scene: "cafe" },
+  { id: 58, word: "for here", phonetic: "/fɔːr ˈhɪr/", meaning: "堂食；在这里用", collocations: ["coffee for here", "for here or to go"], example: "I will have my drink for here, please.", translation: "我的饮品在这里喝，谢谢。", scene: "cafe" },
+  { id: 59, word: "to go", phonetic: "/tuː ˈɡoʊ/", meaning: "打包；外带", collocations: ["coffee to go", "order to go"], example: "Could I get two cups to go?", translation: "可以给我打包两杯吗？", scene: "cafe" },
+  { id: 60, word: "refill", phonetic: "/ˈriːfɪl/", meaning: "续杯；重新装满", collocations: ["free refill", "get a refill"], example: "Can I get a refill on hot water?", translation: "可以帮我续一点热水吗？", scene: "cafe" },
+
+  { id: 61, word: "subway", phonetic: "/ˈsʌbweɪ/", meaning: "地铁", collocations: ["take the subway", "subway station"], example: "Taking the subway is faster during rush hour.", translation: "高峰期坐地铁更快。", scene: "travel" },
+  { id: 62, word: "exit", phonetic: "/ˈekzɪt/", meaning: "出口；离开", collocations: ["nearest exit", "north exit"], example: "Take the north exit to reach the main street.", translation: "从北出口出去就能到主街。", scene: "travel" },
+  { id: 63, word: "one-way", phonetic: "/ˌwʌn ˈweɪ/", meaning: "单程的", collocations: ["one-way ticket", "one-way trip"], example: "I need a one-way ticket to the city center.", translation: "我要一张去市中心的单程票。", scene: "travel" },
+  { id: 64, word: "round-trip", phonetic: "/ˌraʊnd ˈtrɪp/", meaning: "往返的", collocations: ["round-trip ticket", "round-trip fare"], example: "A round-trip ticket is cheaper than two singles.", translation: "往返票比买两张单程票更划算。", scene: "travel" },
+  { id: 65, word: "crosswalk", phonetic: "/ˈkrɔːswɔːk/", meaning: "人行横道；斑马线", collocations: ["use the crosswalk", "at the crosswalk"], example: "Please cross the road at the crosswalk.", translation: "请在人行横道处过马路。", scene: "travel" },
+  { id: 66, word: "intersection", phonetic: "/ˌɪntərˈsekʃən/", meaning: "十字路口", collocations: ["next intersection", "busy intersection"], example: "Turn left at the next intersection.", translation: "在下一个十字路口左转。", scene: "travel" },
+  { id: 67, word: "bus stop", phonetic: "/ˈbʌs stɑːp/", meaning: "公交车站", collocations: ["nearest bus stop", "wait at the bus stop"], example: "The nearest bus stop is across the street.", translation: "最近的公交车站在马路对面。", scene: "travel" },
+  { id: 68, word: "taxi stand", phonetic: "/ˈtæksi stænd/", meaning: "出租车候客点", collocations: ["outside the taxi stand", "find a taxi stand"], example: "There is a taxi stand right outside the station.", translation: "车站外面就有一个出租车候客点。", scene: "travel" },
+  { id: 69, word: "bicycle", phonetic: "/ˈbaɪsɪkəl/", meaning: "自行车", collocations: ["rent a bicycle", "ride a bicycle"], example: "We rented a bicycle to explore the park.", translation: "我们租了一辆自行车逛公园。", scene: "travel" },
+  { id: 70, word: "traffic light", phonetic: "/ˈtræfɪk laɪt/", meaning: "红绿灯", collocations: ["second traffic light", "wait at the traffic light"], example: "Go straight until the second traffic light.", translation: "一直往前走到第二个红绿灯。", scene: "travel" },
+
+  { id: 71, word: "ambulance", phonetic: "/ˈæmbjələns/", meaning: "救护车", collocations: ["call an ambulance", "wait for an ambulance"], example: "Please call an ambulance right away.", translation: "请马上叫救护车。", scene: "help" },
+  { id: 72, word: "pharmacy", phonetic: "/ˈfɑːrməsi/", meaning: "药房；药店", collocations: ["nearest pharmacy", "open pharmacy"], example: "Where is the nearest open pharmacy?", translation: "最近还开着的药店在哪里？", scene: "help" },
+  { id: 73, word: "allergy", phonetic: "/ˈælərdʒi/", meaning: "过敏", collocations: ["food allergy", "peanut allergy"], example: "I have a serious peanut allergy.", translation: "我对花生严重过敏。", scene: "help" },
+  { id: 74, word: "first aid", phonetic: "/ˌfɜːrst ˈeɪd/", meaning: "急救", collocations: ["first aid kit", "give first aid"], example: "Do you have a first aid kit here?", translation: "你们这里有急救箱吗？", scene: "help" },
+  { id: 75, word: "clinic", phonetic: "/ˈklɪnɪk/", meaning: "诊所", collocations: ["local clinic", "walk-in clinic"], example: "Is there a clinic near our hotel?", translation: "我们酒店附近有诊所吗？", scene: "help" },
+  { id: 76, word: "fever", phonetic: "/ˈfiːvər/", meaning: "发烧；发热", collocations: ["high fever", "have a fever"], example: "My child has a high fever tonight.", translation: "我孩子今晚发高烧了。", scene: "help" },
+  { id: 77, word: "bandage", phonetic: "/ˈbændɪdʒ/", meaning: "绷带；创可贴", collocations: ["clean bandage", "wrap a bandage"], example: "I need a clean bandage for my finger.", translation: "我需要一条干净的绷带包扎手指。", scene: "help" },
+  { id: 78, word: "painkiller", phonetic: "/ˈpeɪnkɪlər/", meaning: "止痛药", collocations: ["mild painkiller", "take a painkiller"], example: "Can I buy a mild painkiller without a prescription?", translation: "不带处方可以买温和的止痛药吗？", scene: "help" },
+  { id: 79, word: "urgent", phonetic: "/ˈɜːrdʒənt/", meaning: "紧急的", collocations: ["urgent help", "urgent message"], example: "This is urgent; I need to see a doctor.", translation: "情况很紧急，我需要看医生。", scene: "help" },
+  { id: 80, word: "headache", phonetic: "/ˈhedeɪk/", meaning: "头痛", collocations: ["bad headache", "terrible headache"], example: "I have had a bad headache since morning.", translation: "我从早上起就一直头痛得厉害。", scene: "help" },
 ];
 
 export const sceneTerms: Record<SceneId, string[]> = {
-  daily: "hello|please|thank|thank you|need|understand|repeat|want|ready|maybe|speak|say|tell|ask|answer|meet|friend|family|morning|today|tomorrow|help|sorry|excuse|yes|no|why|what|where|when|who|how|good|fine|happy|feel|think|know|remember|forget|call|message|phone|name|live|work|conversation|question|explain|listen|hear|welcome|see you".split("|"),
-  restaurant: "menu|order|water|delicious|without|bill|table|recommend|hungry|takeaway|food|meal|breakfast|lunch|dinner|drink|coffee|tea|sugar|salt|bread|rice|meat|chicken|fish|vegetable|fruit|restaurant|cook|kitchen|taste|dish|bottle|cup|glass|serve".split("|"),
-  airport: "passport|flight|gate|luggage|boarding|delayed|ticket|arrive|depart|window seat|travel|journey|bag|check|delay|foreign|country|city|map|leave|land|road|direction|entrance|tourist|route|transport|train|bus|station|platform".split("|"),
-  hotel: "reservation|check in|room|towel|quiet|breakfast|key|clean|available|check out|hotel|bed|shower|guest|service|stay|book|night|floor|accommodation|staff|single|double|pool".split("|"),
+  airport: "passport|flight|gate|luggage|boarding|delayed|ticket|arrive|window seat|bag|check|delay|foreign|country|fly|plane|air|security|line|weight|carry|seat|leave|land|schedule|exit|depart".split("|"),
+  hotel: "reservation|check in|room|towel|quiet|breakfast|key|clean|available|check out|hotel|bed|shower|guest|service|stay|book|night|floor|staff|single|double|pool|bath|sleep|light|warm|cold".split("|"),
+  cafe: "coffee|tea|milk|sugar|cup|cake|sweet|ice|cream|warm|hot|cold|glass|drink|without|latte|espresso|cappuccino|iced coffee|oat milk|decaf|pastry|for here|to go|refill|chocolate|bread|seat|table|fresh|small|medium|large|extra".split("|"),
+  restaurant: "menu|order|water|delicious|without|bill|table|recommend|hungry|takeaway|food|meal|breakfast|lunch|dinner|drink|rice|meat|chicken|fish|vegetable|fruit|restaurant|cook|kitchen|taste|dish|bottle|glass|serve|salt|fresh|bread".split("|"),
+  daily: "hello|please|thank|thank you|need|understand|repeat|want|ready|maybe|speak|say|tell|ask|answer|meet|friend|family|morning|today|tomorrow|sorry|excuse|yes|no|why|what|where|when|who|how|good|fine|happy|feel|think|know|remember|forget|call|message|phone|name|live|work|conversation|question|explain|listen|hear|welcome|see you".split("|"),
+  travel: "depart|train|bus|station|platform|transfer|taxi|ticket|map|street|road|bridge|direction|distance|corner|left|right|straight|walk|drive|car|bike|city|park|museum|tourist|route|transport|schedule|stop|entrance|exit|subway|one-way|round-trip|crosswalk|intersection|bus stop|taxi stand|bicycle|traffic light|trip|journey|far|near".split("|"),
+  help: "help|emergency|police|hospital|doctor|nurse|medicine|sick|ill|pain|hurt|safe|safety|careful|danger|dangerous|accident|fire|problem|trouble|wrong|health|blood|ambulance|pharmacy|allergy|first aid|clinic|fever|bandage|painkiller|urgent|headache|report|protect|save|warn|injury|wound|breathe|stomach|burn|fall|call|contact|officer|assist".split("|"),
   shopping: "price|how much|expensive|size|try on|receipt|cheap|cash|credit card|return|shop|store|market|buy|sell|pay|money|cost|sale|customer|product|clothes|clothing|shirt|jacket|shoe|bag|color|small|large|fit|choose|discount|brand|item|change".split("|"),
 };

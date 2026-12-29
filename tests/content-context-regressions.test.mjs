@@ -5,7 +5,7 @@ import vm from "node:vm";
 import ts from "typescript";
 
 const root = new URL("../", import.meta.url);
-const sources = Object.fromEntries(await Promise.all(["data", "word-corrections", "word-data", "sentence-data", "sentence-corrections"].map(async (name) => [name, await readFile(new URL(`app/${name}.ts`, root), "utf8")])));
+const sources = Object.fromEntries(await Promise.all(["data", "word-corrections", "word-data", "sentence-data", "sentence-corrections", "sentence-curated"].map(async (name) => [name, await readFile(new URL(`app/${name}.ts`, root), "utf8")])));
 const packs = Object.fromEntries(await Promise.all(["ngsl-words", "tatoeba-sentences"].map(async (kind) => [kind, await Promise.all([1, 2, 3].map(async (pack) => JSON.parse(await readFile(new URL(`public/data/${kind}-${pack}.json`, root), "utf8"))))])));
 const originalPacks = JSON.stringify(packs);
 const modules = new Map();
@@ -98,8 +98,8 @@ test("information on concerts asks for information in both languages", () => {
 });
 
 const correctedScenes = new Map([
-  [53, "food"], [72, "food"], [157, "food"], [166, "food"],
-  [1771, "daily"], [1858, "daily"], [2689, "social"],
+  [53, "restaurant"], [72, "restaurant"], [157, "restaurant"], [166, "restaurant"],
+  [1771, "daily"], [1858, "daily"], [2689, "daily"],
   [2812, "daily"],
 ]);
 for (const [id, category] of correctedScenes) {
@@ -118,10 +118,12 @@ for (const [id, category] of correctedScenes) {
 test("context corrections preserve canonical data, learning identities and answer targets", () => {
   assert.equal(JSON.stringify(packs), originalPacks);
   assert.equal(words.length, 2809);
-  assert.equal(sentences.length, 3000);
+  assert.equal(sentences.length, 3300);
+  const tatoebaSentences = sentences.filter((item) => !item.curated);
+  assert.equal(tatoebaSentences.length, 3000);
   assert.deepEqual(words.map(({ id, rank }) => ({ id, rank })), packs["ngsl-words"].flat().map(({ id, rank }) => ({ id, rank })));
   const identity = ({ id, length, sourceId, translationId, author, translationAuthor }) => ({ id, length, sourceId, translationId, author, translationAuthor });
-  assert.deepEqual(sentences.map(identity), packs["tatoeba-sentences"].flat().map(identity));
+  assert.deepEqual(tatoebaSentences.map(identity), packs["tatoeba-sentences"].flat().map(identity));
   const ids = { end: 152, month: 209, information: 213, increase: 230, offer: 237, until: 255, consider: 295 };
   for (const [word, id] of Object.entries(ids)) {
     const item = byWord.get(word);

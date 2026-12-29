@@ -36,9 +36,9 @@ const oneOf = (value: unknown, choices: readonly unknown[]) => choices.includes(
 const listOf = (value: unknown, valid: (item: unknown) => boolean) => Array.isArray(value) && value.every(valid);
 const optional = (value: Record<string, unknown>, key: string, valid: (item: unknown) => boolean) => !Object.hasOwn(value, key) || valid(value[key]);
 const wordMode = (value: unknown) => oneOf(value, ["free", "test"]);
-const wordPath = (value: unknown) => oneOf(value, ["frequency", "daily", "restaurant", "airport", "hotel", "shopping"]);
+const wordPath = (value: unknown) => oneOf(value, ["frequency", "airport", "hotel", "cafe", "restaurant", "daily", "travel", "help", "shopping"]);
 const sentenceBand = (value: unknown) => oneOf(value, ["short", "medium", "long"]);
-const sentenceCategory = (value: unknown) => oneOf(value, ["all", "daily", "social", "food", "travel", "shopping", "work", "help"]);
+const sentenceCategory = (value: unknown) => oneOf(value, ["all", "airport", "hotel", "cafe", "restaurant", "daily", "travel", "help", "shopping", "food", "social", "work"]);
 const sentenceMode = (value: unknown) => oneOf(value, ["bilingual", "speak"]);
 const patternCategory = (value: unknown) => oneOf(value, ["all", "daily", "request", "social", "travel", "food", "shopping", "work"]);
 const sessionCount = (value: unknown) => value === 10 || value === 20;
@@ -46,19 +46,24 @@ const ratings = (value: unknown) => isRecord(value) && Object.values(value).ever
 const continuous = (value: Record<string, unknown>) => optional(value, "continuous", (flag) => flag === true);
 
 function continuousWordIds(value: unknown, path: unknown) {
-  // The range is bounded by the 2,809 NGSL words and the 50 curated scene
+  // The range is bounded by the 2,809 NGSL words and the 80 curated scene
   // candidates. Hydration still checks membership against the loaded content.
-  return Array.isArray(value) && value.length > 0 && value.length <= 2809 + 50
-    && value.every((id) => positiveId(id) && (Number(id) <= 2809 || (path !== "frequency" && Number(id) >= 10001 && Number(id) <= 10050)));
+  return Array.isArray(value) && value.length > 0 && value.length <= 2809 + 80
+    && value.every((id) => positiveId(id) && (Number(id) <= 2809 || (path !== "frequency" && Number(id) >= 10001 && Number(id) <= 10080)));
+}
+
+function sentenceBandCapacity(band: unknown) {
+  return band === "short" ? 1115 : band === "medium" ? 1110 : 1075;
 }
 
 function sentenceInBand(id: unknown, band: unknown) {
   const minimum = band === "short" ? 1 : band === "medium" ? 1001 : 2001;
-  return positiveId(id) && Number(id) >= minimum && Number(id) < minimum + 1000;
+  const [curatedMin, curatedMax] = band === "short" ? [10001, 10115] : band === "medium" ? [11001, 11110] : [12001, 12075];
+  return positiveId(id) && ((Number(id) >= minimum && Number(id) < minimum + 1000) || (Number(id) >= curatedMin && Number(id) <= curatedMax));
 }
 
 function continuousSentenceIds(value: unknown, band: unknown) {
-  return Array.isArray(value) && value.length > 0 && value.length <= 1000
+  return Array.isArray(value) && value.length > 0 && value.length <= sentenceBandCapacity(band)
     && value.every((id) => sentenceInBand(id, band));
 }
 
@@ -229,7 +234,7 @@ export function isBackupContentCompatible(backup: LearningBackup, validators: Ba
         case "wordflow-sentence-active-session-v1":
           return isRecord(value) && listOf(value.sentenceIds, (id) => knownSentence(id) && sentenceInBand(id, value.band))
             && knownRatings(value, knownSentence, true)
-            && sessionFits(value, value.sentenceIds as unknown[], true, value.continuous ? 1000 : Number(value.count));
+            && sessionFits(value, value.sentenceIds as unknown[], true, value.continuous ? sentenceBandCapacity(value.band) : Number(value.count));
         case "wordflow-pattern-active-session-v1":
           return isRecord(value) && listOf(value.patternIds, knownPattern) && knownRatings(value, knownPattern, false)
             && sessionFits(value, value.patternIds as unknown[], false, 10);

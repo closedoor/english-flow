@@ -17,7 +17,7 @@ if (!['https://english-flow-mwnn.onrender.com', 'http://127.0.0.1:4173'].include
 const expected = process.env.EXPECTED_COMMIT;
 assert.match(expected || '', /^[0-9a-f]{40}$/, 'EXPECTED_COMMIT must be a full Git commit SHA');
 const later = expected === 'f'.repeat(40) ? 'e'.repeat(40) : 'f'.repeat(40);
-const choices = { band: 'short', category: 'food', count: 20, mode: 'speak' };
+const choices = { band: 'short', category: 'restaurant', count: 20, mode: 'speak' };
 const keys = {
   preferences: 'wordflow-sentence-preferences-v1', word: 'wordflow-active-session-v1',
   sentence: 'wordflow-sentence-active-session-v1', pattern: 'wordflow-pattern-active-session-v1',
@@ -33,7 +33,7 @@ const results = [];
 async function retainChoices(page) {
   assert.deepEqual(await stored(page, keys.preferences), choices);
   const summary = (await sentenceChoices(page)).join(' ');
-  for (const label of ['看中文说英文', '短句', '餐饮']) assert.ok(summary.includes(label), summary);
+  for (const label of ['看中文说英文', '短句', '餐厅']) assert.ok(summary.includes(label), summary);
 }
 async function beginWords(page) {
   await nav(page, '单词');
@@ -213,7 +213,7 @@ for (const engine of ['chromium', 'webkit']) {
     assert.equal(await page.locator('.hero-card,.quick-practice-grid,.scene-strip').count(),0);
     assert.equal(await page.locator('.home-dashboard .week-card').count(),1);
     assert.match(await page.locator('.home-word-progress').innerText(),/已学习 4 \/ 2809 个/);
-    assert.match(await page.locator('.home-sentence-progress').innerText(),/已学习 2 \/ 3,000 句/);
+    assert.match(await page.locator('.home-sentence-progress').innerText(),/已学习 2 \/ 3,300 句/);
     assert.equal(await page.locator('.home-reading-progress').count(),0);
     assert.equal(await page.locator('.dashboard-progress-row').count(),2);
     for(const selector of ['.home-word-progress','.home-sentence-progress']) {

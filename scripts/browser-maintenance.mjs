@@ -29,7 +29,7 @@ const nav = navigate;
 // Existing fresh isolated contexts only; native speech is not claimed as verified.
 async function runSentenceMaintenanceChecks(check, origin) {
   const preferencesKey = 'wordflow-sentence-preferences-v1';
-  const seedChoices = { band: 'short', category: 'food', count: 20, mode: 'speak' };
+  const seedChoices = { band: 'short', category: 'restaurant', count: 20, mode: 'speak' };
   async function setup(page, extra = {}) {
     await page.addInitScript(({ key, choices, extra }) => {
       if (sessionStorage.getItem('sentence-maintenance-seeded')) return;
@@ -50,10 +50,10 @@ async function runSentenceMaintenanceChecks(check, origin) {
     await page.waitForFunction(() => {
       const button = document.querySelector('.sentence-page .setup-start');
       const summary = [...document.querySelectorAll('.sentence-range button[aria-pressed="true"]')].map(button => button.textContent).join(' ');
-      return button && !button.disabled && ['看中文说英文', '短句', '餐饮'].every(label => summary.includes(label));
+      return button && !button.disabled && ['看中文说英文', '短句', '餐厅'].every(label => summary.includes(label));
     });
     const summary = (await sentenceChoices(page)).join(' ');
-    if (!summary.includes('看中文说英文') || !summary.includes('短句') || !summary.includes('餐饮')) throw Error(`Practice choices changed: ${summary}`);
+    if (!summary.includes('看中文说英文') || !summary.includes('短句') || !summary.includes('餐厅')) throw Error(`Practice choices changed: ${summary}`);
     await settleLearningStorage(page);
     const stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), preferencesKey);
     if (JSON.stringify(stored) !== JSON.stringify(seedChoices)) throw Error(`Stored practice choices changed: ${JSON.stringify(stored)}`);

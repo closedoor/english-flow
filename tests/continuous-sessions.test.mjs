@@ -36,8 +36,8 @@ const cleaners = vm.runInNewContext(compile(`${helpers.map((name) => {
 }).join("\n")}\n({ cleanSentenceSession, cleanPatternSession, cleanActiveSession });`), {
   ...sessions, patternCategories: [{ id: "all" }], PATTERN_IDS: new Set(["p01", "p02", "p03"]), STUDY_WORD_IDS: new Set([...Array.from({ length: 2809 }, (_, index) => index + 1), 10003, 10049]),
   DAY: 86_400_000, ACTIVE_SESSION_TTL: 30 * 86_400_000, Date,
-  scenes: ["daily", "restaurant", "airport", "hotel", "shopping"].map((id) => ({ id })),
-  sentenceCategories: ["all", "daily", "social", "food", "travel", "shopping", "work", "help"].map((id) => ({ id })),
+  scenes: ["airport", "hotel", "cafe", "restaurant", "daily", "travel", "help", "shopping"].map((id) => ({ id })),
+  sentenceCategories: ["all", "airport", "hotel", "cafe", "restaurant", "daily", "travel", "help", "shopping"].map((id) => ({ id })),
 });
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
@@ -120,14 +120,29 @@ test("continuous backups reject unsupported flags, quiz or lookup sessions and o
   for (const patch of [
     { continuous: false }, { continuous: "true" }, { mode: "test" }, { stage: "quiz", mode: "test" },
     { kind: "lookup", wordIds: [1] }, { wordIds: [0] }, { wordIds: [2810] }, { wordIds: [10003] },
-    { path: "daily", wordIds: [10051] }, { wordIds: Array(2860).fill(1) },
+    { path: "daily", wordIds: [10081] }, { wordIds: Array(2890).fill(1) },
   ]) assert.equal(valid(backup({ [storage.activeSession]: wordSnapshot(patch) })), false, JSON.stringify(patch).slice(0, 200));
   for (const patch of [
     { continuous: false }, { continuous: 1 }, { reviewOnly: false }, { reviewOnly: "true" }, { sentenceIds: [0] }, { sentenceIds: [1001] },
-    { band: "medium", sentenceIds: [1] }, { band: "long", sentenceIds: [3001] }, { sentenceIds: Array(1001).fill(1) },
+    { band: "short", sentenceIds: [10116] }, { band: "short", sentenceIds: [11001] },
+    { band: "medium", sentenceIds: [1] }, { band: "long", sentenceIds: [3001] }, { sentenceIds: Array(1116).fill(1) },
   ]) assert.equal(valid(backup({ [storage.sentenceActiveSession]: sentenceSnapshot(patch) })), false, JSON.stringify(patch).slice(0, 200));
-  assert.equal(valid(backup({ [storage.activeSession]: wordSnapshot({ path: "daily", wordIds: [1, 10003, 10049] }) })), true);
-  assert.equal(valid(backup({ [storage.sentenceActiveSession]: sentenceSnapshot({ band: "long", sentenceIds: [2001, 3000], mode: "speak" }) })), true);
+  assert.equal(valid(backup({ [storage.activeSession]: wordSnapshot({ path: "cafe", wordIds: [1, 10003, 10051, 10080] }) })), true);
+  assert.equal(valid(backup({ [storage.sentenceActiveSession]: sentenceSnapshot({ band: "short", category: "airport", sentenceIds: [798, 10001, 10115], index: 1, ratings: { 798: "known" } }) })), true);
+  assert.equal(valid(backup({ [storage.sentenceActiveSession]: sentenceSnapshot({ band: "long", sentenceIds: [2001, 3000, 12001, 12075], index: 0, mode: "speak", ratings: {} }) })), true);
+});
+
+test("legacy sentence categories in v1 backups validate and migrate seamlessly without losing progress", () => {
+  for (const [legacyCategory, expectedCategory] of [["food", "restaurant"], ["social", "daily"], ["work", "daily"]]) {
+    const legacy = sentenceSnapshot({ category: legacyCategory, sentenceIds: [1, 2, 3], index: 1, ratings: { 1: "known" } });
+    assert.equal(valid(backup({ [storage.sentenceActiveSession]: legacy })), true);
+    assert.equal(valid(backup({ [storage.sentencePreferences]: { band: "short", category: legacyCategory, count: 10, mode: "speak" } })), true);
+    const cleaned = plain(cleaners.cleanSentenceSession(legacy));
+    assert.equal(cleaned.category, expectedCategory);
+    assert.deepEqual(cleaned.sentenceIds, [1, 2, 3]);
+    assert.equal(cleaned.index, 1);
+    assert.deepEqual(cleaned.ratings, { 1: "known" });
+  }
 });
 
 test("legacy grouped cards, quizzes, lookup cards and sentence backups remain valid", () => {

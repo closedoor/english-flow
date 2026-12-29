@@ -1,7 +1,9 @@
 import { CONTENT_REVISION, fetchJsonWithRecovery } from "./content-loader";
 import { applySentenceDisplayCorrection } from "./sentence-corrections";
+import { CURATED_SENTENCES } from "./sentence-curated";
 
 export type SentenceBand = "short" | "medium" | "long";
+export type SentenceCategoryId = "airport" | "hotel" | "cafe" | "restaurant" | "daily" | "travel" | "help" | "shopping";
 export type SentenceItem = {
   id: number;
   sourceId: number;
@@ -11,65 +13,78 @@ export type SentenceItem = {
   author: string;
   translationAuthor: string;
   length: SentenceBand;
-  category: "daily" | "social" | "food" | "travel" | "shopping" | "work" | "help";
+  category: SentenceCategoryId;
   adapted?: boolean;
+  curated?: boolean;
 };
+
+type RawSentenceCategory = SentenceCategoryId | "food" | "social" | "work";
+const RAW_SENTENCE_CATEGORIES = new Set<RawSentenceCategory>([
+  "airport", "hotel", "cafe", "restaurant", "daily", "travel", "help", "shopping",
+  "food", "social", "work",
+]);
+
+function normalizeRawCategory(category: RawSentenceCategory): SentenceCategoryId {
+  if (category === "food") return "restaurant";
+  if (category === "social" || category === "work") return "daily";
+  return category;
+}
 
 const SENTENCE_CORRECTIONS: Record<number, Partial<Pick<SentenceItem, "text" | "translation" | "category">>> = {
   8: { translation: "能和你谈一会儿吗？" },
-  74: { category: "food" },
+  74: { category: "restaurant" },
   98: { text: "How late can we use this?", translation: "我们最晚可以用到什么时候？" },
   115: { translation: "我们怎样才能将它付诸实践？" },
   125: { translation: "请把门开着，好吗？" },
   239: { translation: "我能把那件事办成。" },
   258: { translation: "我们可以一起走过去。" },
-  523: { text: "I care about you very much.", translation: "我很在乎你。", category: "social" },
+  523: { text: "I care about you very much.", translation: "我很在乎你。", category: "daily" },
   458: { text: "Come whenever you are ready!", translation: "你准备好时就来吧！" },
   557: { text: "Have a safe and pleasant trip.", translation: "祝你旅途平安愉快。", category: "travel" },
-  993: { text: "We work well together!", translation: "我们合作得很好！", category: "work" },
+  993: { text: "We work well together!", translation: "我们合作得很好！", category: "daily" },
   853: { text: "Do you have a health problem?", translation: "你有健康方面的问题吗？" },
   987: { translation: "多喝点水！" },
   988: { text: "I study English every evening.", translation: "我每天晚上学英语。" },
   1005: { translation: "每当我听到这首歌，就会想起你、思念你。" },
   1022: { text: "I would like to discuss the price with you." },
-  1026: { category: "social" },
+  1026: { category: "daily" },
   1045: { text: "May I ask whether I can open a bank account here?", translation: "请问我可以在这里开银行账户吗？" },
-  1051: { category: "social" },
+  1051: { category: "daily" },
   1054: { translation: "请别让门一直开着，好吗？" },
   1057: { translation: "你必须特别注意自己的饮食。" },
   1083: { text: "Start with small goals, then aim higher as you improve.", translation: "先设定小目标，进步后再提高目标。" },
-  1093: { category: "travel" },
+  1093: { category: "airport" },
   1094: { text: "On a bus, I always choose a seat near the front.", translation: "坐公交车时，我总会选靠前的座位。" },
   1103: { text: "I wonder if you have something I can write with.", translation: "我想知道你有没有笔可以写。" },
   1163: { text: "I will provide you with all the necessary information.", translation: "我会向你提供所有必要的信息。" },
   1198: { translation: "我也很想去看看。" },
-  1220: { text: "I promise that I will send you the details.", translation: "我保证会把详细信息发给你。", category: "work" },
+  1220: { text: "I promise that I will send you the details.", translation: "我保证会把详细信息发给你。", category: "daily" },
   1298: { translation: "我们一起去图书馆学习，怎么样？" },
-  1414: { text: "Do you know of a cheap hotel near here?", translation: "你知道这附近有便宜的酒店吗？", category: "travel" },
-  1416: { translation: "你喜欢喝哪一种酒？", category: "food" },
+  1414: { text: "Do you know of a cheap hotel near here?", translation: "你知道这附近有便宜的酒店吗？", category: "hotel" },
+  1416: { translation: "你喜欢喝哪一种酒？", category: "restaurant" },
   1447: { translation: "我做梦也没想到会在这里碰到你。" },
   1600: { translation: "我想让你教我怎么做那件事。" },
   1659: { translation: "我们只能咬牙忍着。" },
   1668: { translation: "每天早上，我都会喝一杯咖啡。" },
-  1674: { text: "Steel production will rise by two percent compared with last month.", translation: "本月钢铁产量预计比上月增长百分之二。", category: "work" },
+  1674: { text: "Steel production will rise by two percent compared with last month.", translation: "本月钢铁产量预计比上月增长百分之二。", category: "daily" },
   1690: { translation: "你更想喝茶还是咖啡？" },
   1692: { translation: "我不喜欢茶，所以早餐通常喝咖啡。" },
   1697: { text: "I'll treat you to a cup of coffee." },
   1762: { translation: "你可以选择红茶、咖啡或牛奶。" },
   1873: { text: "The police will ask you to describe what happened.", translation: "警察会请你描述事情的经过。" },
-  1911: { text: "Bill left home early so he could arrive before the meeting started.", translation: "比尔很早就出门了，好在会议开始前赶到。", category: "work" },
-  1924: { category: "work" },
+  1911: { text: "Bill left home early so he could arrive before the meeting started.", translation: "比尔很早就出门了，好在会议开始前赶到。", category: "daily" },
+  1924: { category: "daily" },
   1926: { text: "This kind of problem should be possible to solve.", translation: "这类问题应该可以解决。", category: "help" },
   1928: { category: "shopping" },
-  1930: { text: "Studying a country's language is not enough to understand its culture.", translation: "只学习一个国家的语言，还不足以了解它的文化。", category: "work" },
-  1937: { text: "A short walk can help you work up an appetite for breakfast.", translation: "短暂散步可以让你在早餐前产生食欲。", category: "food" },
+  1930: { text: "Studying a country's language is not enough to understand its culture.", translation: "只学习一个国家的语言，还不足以了解它的文化。", category: "daily" },
+  1937: { text: "A short walk can help you work up an appetite for breakfast.", translation: "短暂散步可以让你在早餐前产生食欲。", category: "restaurant" },
   1942: { text: "Drop by drop, even a little water can eventually form a lake.", translation: "一滴一滴地积累，少量的水最终也能汇成湖泊。", category: "daily" },
   1946: { translation: "这么厚的一本书，我一周内读不完。" },
   1953: { translation: "只图便宜，最后反而可能花更多钱。" },
   1954: { translation: "这张火车票可以退款吗？" },
-  1964: { category: "work" },
+  1964: { category: "daily" },
   1967: { translation: "我爱你。你有没有可能也爱上我？" },
-  1970: { category: "work" },
+  1970: { category: "daily" },
   1974: { text: "Did you buy it at the market near the station?", translation: "你是在车站附近的市场买的吗？", category: "shopping" },
   1980: { translation: "我在医院住了一周。" },
   1992: { translation: "我和健二在同一所学校上学。" },
@@ -89,8 +104,8 @@ const SENTENCE_CORRECTIONS: Record<number, Partial<Pick<SentenceItem, "text" | "
   2058: { translation: "如果你回家前能买些面包，那就太好了。" },
   2063: { text: "You could spend a few days relaxing by the sea while I'm away on business.", translation: "我出差期间，你可以去海边放松几天。", category: "travel" },
   2091: { translation: "真心希望他们结为夫妻后能够幸福生活、白头偕老。" },
-  2104: { text: "I am a makeup artist, and I help clients choose a style that suits them.", translation: "我是一名化妆师，会帮助顾客选择适合自己的风格。", category: "work" },
-  2105: { text: "This book gives a clear introduction to everyday life in the United States.", translation: "这本书清楚地介绍了美国的日常生活。", category: "work" },
+  2104: { text: "I am a makeup artist, and I help clients choose a style that suits them.", translation: "我是一名化妆师，会帮助顾客选择适合自己的风格。", category: "daily" },
+  2105: { text: "This book gives a clear introduction to everyday life in the United States.", translation: "这本书清楚地介绍了美国的日常生活。", category: "daily" },
   2111: { translation: "哦，现在想起来了——我把它落在填申请表的那张桌子上了。" },
   2137: { text: "When do you usually get up on Sundays, and when do you go to sleep?", translation: "你星期天通常几点起床，又几点睡觉？" },
   2141: { translation: "你怎么知道他们只是因为你的表情很滑稽，才用奇怪的眼神看你呢？" },
@@ -102,13 +117,13 @@ const SENTENCE_CORRECTIONS: Record<number, Partial<Pick<SentenceItem, "text" | "
   2228: { text: "What do I think, you ask? Well, I'll give you my honest opinion.", translation: "你问我是怎么想的？好吧，我就坦白告诉你。" },
   2248: { translation: "晚一天再买也没什么大不了的！" },
   2263: { text: "Tom is in a difficult situation, so we should offer practical help as soon as possible.", translation: "汤姆遇到了困难，我们应该尽快提供实际帮助。", category: "help" },
-  2289: { text: "Whenever I eat at a Japanese restaurant, I try to use chopsticks correctly.", translation: "每次去日本餐厅吃饭，我都会尽量正确使用筷子。", category: "food" },
+  2289: { text: "Whenever I eat at a Japanese restaurant, I try to use chopsticks correctly.", translation: "每次去日本餐厅吃饭，我都会尽量正确使用筷子。", category: "restaurant" },
   2304: { translation: "你有什么不开心的事？说出来，让大家安慰你、帮你振作一点。" },
-  2309: { text: "If you wear that to the office, people may think it is too casual.", translation: "如果你穿那身衣服去办公室，别人可能会觉得太随便。", category: "work" },
+  2309: { text: "If you wear that to the office, people may think it is too casual.", translation: "如果你穿那身衣服去办公室，别人可能会觉得太随便。", category: "daily" },
   2311: { translation: "每次看到这张照片，我都会想起在村里度过的那些快乐时光。" },
   2353: { translation: "你想吃面条还是米饭？想喝果汁还是咖啡？" },
-  2362: { text: "Which article do you think was read most often on Japanese Wikipedia this year?", translation: "你觉得今年日文维基百科上哪篇文章的阅读次数最多？", category: "work" },
-  2409: { translation: "由于政府关注不足，这个地区仍然欠发达。", category: "work" },
+  2362: { text: "Which article do you think was read most often on Japanese Wikipedia this year?", translation: "你觉得今年日文维基百科上哪篇文章的阅读次数最多？", category: "daily" },
+  2409: { translation: "由于政府关注不足，这个地区仍然欠发达。", category: "daily" },
   2440: { translation: "安妮，今天下午剩下的时间，你就站在黑板前面的讲台上。" },
   2462: { translation: "我更喜欢能乐而不是歌舞伎，因为我觉得前者比后者更优雅。" },
   2474: { text: "If the kitchen smells like smoke, turn off the stove and open the windows immediately.", translation: "如果厨房里有烟味，请立即关掉炉灶并打开窗户。", category: "help" },
@@ -124,42 +139,42 @@ const SENTENCE_CORRECTIONS: Record<number, Partial<Pick<SentenceItem, "text" | "
   2549: { text: "In China, you can usually buy train tickets online or at the station.", translation: "在中国，通常可以在网上或车站购买火车票。", category: "travel" },
   2555: { translation: "我想知道我们有没有足够的钱，给汤姆买下他想要的那幅画。" },
   2566: { text: "I wonder why Tom thinks I don't need to do that task again.", translation: "我想知道汤姆为什么认为我不必再做一遍那项任务。" },
-  2584: { text: "I don't usually make exceptions, but this time I'm willing to make one for you.", translation: "我通常不会破例，不过这次我愿意为你破例。", category: "social" },
+  2584: { text: "I don't usually make exceptions, but this time I'm willing to make one for you.", translation: "我通常不会破例，不过这次我愿意为你破例。", category: "daily" },
   2633: { translation: "不是每个人都喜欢喝茶。比如我就喜欢咖啡。" },
   2646: { translation: "你决定好骑自行车还是坐公交车进城了吗？" },
-  2642: { text: "Honest conversations are easier when everyone listens carefully and avoids pretending to agree.", translation: "每个人都认真倾听、不假装赞同时，坦诚交流会容易得多。", category: "social" },
+  2642: { text: "Honest conversations are easier when everyone listens carefully and avoids pretending to agree.", translation: "每个人都认真倾听、不假装赞同时，坦诚交流会容易得多。", category: "daily" },
   2643: { translation: "这份工作还是得由我来做，别人处理不了。" },
   2662: { translation: "如果我中了彩票，就能过上富足的生活。" },
   2708: { text: "It's five o'clock. If you post your letter now, it might still arrive on time.", translation: "现在五点。如果你马上寄信，也许还能及时送到。" },
   2711: { translation: "怀旧时，我们往往会把童年想成一段几乎始终快乐的时光。" },
-  2714: { text: "When you write a short message, clarity matters because every word should help the reader.", translation: "写简短消息时，表达清楚很重要，因为每个词都应该帮助读者理解。", category: "social" },
-  2716: { text: "People appreciate someone who listens carefully and chooses their words before speaking to others.", translation: "人们会欣赏认真倾听、开口前仔细斟酌用词的人。", category: "social" },
-  2729: { text: "It's raining outside. Would you like to stay here a little longer until it stops?", translation: "外面在下雨。你愿意在这里多待一会儿，等雨停吗？", category: "social" },
-  2742: { text: "You can make your computer run faster by adding more memory when it starts feeling slow.", translation: "电脑开始变慢时，增加内存可以让它运行得更快。", category: "work" },
+  2714: { text: "When you write a short message, clarity matters because every word should help the reader.", translation: "写简短消息时，表达清楚很重要，因为每个词都应该帮助读者理解。", category: "daily" },
+  2716: { text: "People appreciate someone who listens carefully and chooses their words before speaking to others.", translation: "人们会欣赏认真倾听、开口前仔细斟酌用词的人。", category: "daily" },
+  2729: { text: "It's raining outside. Would you like to stay here a little longer until it stops?", translation: "外面在下雨。你愿意在这里多待一会儿，等雨停吗？", category: "daily" },
+  2742: { text: "You can make your computer run faster by adding more memory when it starts feeling slow.", translation: "电脑开始变慢时，增加内存可以让它运行得更快。", category: "daily" },
   2749: { text: "We can often learn something valuable from the difficult situations we face in everyday life.", translation: "我们常常能从日常生活中的困境里学到宝贵的东西。" },
   2763: { translation: "火车太拥挤了，我一路上都只能站着。" },
   2787: { text: "It's difficult to slow down and enjoy reading a good book in our busy lives.", translation: "生活忙碌时，我们很难慢下来好好读一本书。" },
   2794: { category: "daily" },
-  2796: { text: "He made an official visit to the French president in Paris two days ago.", translation: "两天前，他在巴黎正式拜访了法国总统。", category: "work" },
+  2796: { text: "He made an official visit to the French president in Paris two days ago.", translation: "两天前，他在巴黎正式拜访了法国总统。", category: "daily" },
   2814: { text: "One day, the police questioned a group of people, and the girl was among them.", translation: "有一天，警方询问了一群人，那个女孩也在其中。", category: "help" },
-  2826: { text: "A democracy works best when free citizens respect the decisions made by the majority.", translation: "自由公民尊重多数人的决定时，民主制度才能更好地运作。", category: "work" },
-  2835: { text: "As a result, English speakers can usually understand what learners from other countries are saying.", translation: "因此，以英语为母语的人通常能听懂其他国家学习者说的话。", category: "work" },
-  2845: { text: "Tom's main problem is that he rarely understands why other people are joking.", translation: "汤姆的主要问题是，他很少能听懂别人为什么在开玩笑。", category: "social" },
+  2826: { text: "A democracy works best when free citizens respect the decisions made by the majority.", translation: "自由公民尊重多数人的决定时，民主制度才能更好地运作。", category: "daily" },
+  2835: { text: "As a result, English speakers can usually understand what learners from other countries are saying.", translation: "因此，以英语为母语的人通常能听懂其他国家学习者说的话。", category: "daily" },
+  2845: { text: "Tom's main problem is that he rarely understands why other people are joking.", translation: "汤姆的主要问题是，他很少能听懂别人为什么在开玩笑。", category: "daily" },
   2847: { translation: "我走在拥挤的街道上，突然听到一声尖叫。" },
-  2857: { text: "I wouldn't work for Tom again, no matter how much money he offered me.", translation: "无论汤姆给多少钱，我都不会再为他工作。", category: "work" },
+  2857: { text: "I wouldn't work for Tom again, no matter how much money he offered me.", translation: "无论汤姆给多少钱，我都不会再为他工作。", category: "daily" },
   2885: { translation: "火车太挤了，我们一路站到了大阪。" },
-  2895: { text: "Before making an important decision, I like to sleep on it and talk with someone I trust.", translation: "做重要决定前，我喜欢先考虑一晚，再和信任的人聊一聊。", category: "social" },
-  2899: { text: "In many parts of China, rice is common in the south and wheat foods in the north.", translation: "在中国许多地区，南方常吃米饭，北方常吃面食。", category: "food" },
+  2895: { text: "Before making an important decision, I like to sleep on it and talk with someone I trust.", translation: "做重要决定前，我喜欢先考虑一晚，再和信任的人聊一聊。", category: "daily" },
+  2899: { text: "In many parts of China, rice is common in the south and wheat foods in the north.", translation: "在中国许多地区，南方常吃米饭，北方常吃面食。", category: "restaurant" },
   2902: { text: "The woman began to feel unwell shortly after she finished eating the meat.", translation: "那位女士吃完肉不久后就开始感觉不舒服。", category: "help" },
-  2905: { text: "Sami has to go to his chemistry class, but he will see you afterward.", translation: "萨米得去上化学课，不过下课后会来见你。", category: "work" },
-  2908: { text: "Tom is the company director in name only; his son makes all the important decisions.", translation: "汤姆只是名义上的公司负责人，所有重要决定都由他的儿子来做。", category: "work" },
+  2905: { text: "Sami has to go to his chemistry class, but he will see you afterward.", translation: "萨米得去上化学课，不过下课后会来见你。", category: "daily" },
+  2908: { text: "Tom is the company director in name only; his son makes all the important decisions.", translation: "汤姆只是名义上的公司负责人，所有重要决定都由他的儿子来做。", category: "daily" },
   2922: { translation: "世上没有什么真正值得拥有或去做的事，是可以不经过努力、痛苦和困难就得到的。" },
   2927: { text: "Alice didn't know where to find the book, so she asked her mother for help.", translation: "爱丽丝不知道去哪里找那本书，于是向妈妈求助。", category: "help" },
   2928: { text: "Never drive after drinking alcohol, even when you feel completely fine and alert.", translation: "喝酒后绝不要开车，即使你觉得自己完全清醒、状态良好。", category: "help" },
   2932: { translation: "全世界计算机中的信息，有百分之八十是用英语写的。" },
-  2934: { text: "As usual, Mike arrived late for the team meeting that was held this afternoon.", translation: "和往常一样，迈克参加今天下午的团队会议时又迟到了。", category: "work" },
+  2934: { text: "As usual, Mike arrived late for the team meeting that was held this afternoon.", translation: "和往常一样，迈克参加今天下午的团队会议时又迟到了。", category: "daily" },
   2937: { text: "The police asked Tom and Mary to describe what they saw near the station.", translation: "警察请汤姆和玛丽描述他们在车站附近看到的情况。", category: "help" },
-  2938: { text: "He has written a book, but he has no money to publish it.", translation: "他写了一本书，但是没有钱出版。", category: "work" },
+  2938: { text: "He has written a book, but he has no money to publish it.", translation: "他写了一本书，但是没有钱出版。", category: "daily" },
   2947: { text: "I'm extremely angry right now, so I need a few quiet minutes to calm down.", translation: "我现在非常生气，需要安静几分钟让自己冷静下来。" },
   2951: { text: "I could have some beef noodle soup or rice with soybean paste. Either is fine.", translation: "牛肉面或豆酱拌饭都可以，我都没问题。" },
   2974: { translation: "我完全忘了去医院的预约。你怎么没提醒我？" },
@@ -167,29 +182,29 @@ const SENTENCE_CORRECTIONS: Record<number, Partial<Pick<SentenceItem, "text" | "
   2979: { translation: "汤姆下次考试必须考得更好，否则这门课会不及格。" },
   2983: { translation: "最近咖啡短缺，引发了许多问题。" },
   2985: { translation: "桌上有个盘子，里面放着三个煎蛋。" },
-  2989: { translation: "市政府举行了一次大型会议，旨在促进跨部门合作。", category: "work" },
-  2993: { text: "The ages of the two children added together were equal to their father's age.", translation: "两个孩子的年龄加起来等于他们父亲的年龄。", category: "social" },
-  2995: { text: "Watching a film in English can help you notice how people speak in everyday situations.", translation: "观看英语电影可以帮助你留意人们在日常情境中的表达方式。", category: "work" },
-  2998: { text: "He didn't come because he had to work, not because he was sick.", translation: "他没来是因为要工作，不是因为生病。", category: "work" },
+  2989: { translation: "市政府举行了一次大型会议，旨在促进跨部门合作。", category: "daily" },
+  2993: { text: "The ages of the two children added together were equal to their father's age.", translation: "两个孩子的年龄加起来等于他们父亲的年龄。", category: "daily" },
+  2995: { text: "Watching a film in English can help you notice how people speak in everyday situations.", translation: "观看英语电影可以帮助你留意人们在日常情境中的表达方式。", category: "daily" },
+  2998: { text: "He didn't come because he had to work, not because he was sick.", translation: "他没来是因为要工作，不是因为生病。", category: "daily" },
   563: { text: "Do it however you like.", translation: "你喜欢怎么做都可以。" },
   661: { text: "Where is the nearest police station?", translation: "最近的警察局在哪里？", category: "help" },
-  1286: { text: "A magazine may cover a story in more depth than a newspaper.", translation: "杂志对一件事的报道可能比报纸更深入。", category: "work" },
-  1307: { text: "Can you spend a little more time studying English?", translation: "你能多花一点时间学习英语吗？", category: "work" },
+  1286: { text: "A magazine may cover a story in more depth than a newspaper.", translation: "杂志对一件事的报道可能比报纸更深入。", category: "daily" },
+  1307: { text: "Can you spend a little more time studying English?", translation: "你能多花一点时间学习英语吗？", category: "daily" },
   1397: { translation: "我更喜欢屏幕大的手机。", category: "shopping" },
   1483: { translation: "不好意思，我可以借用一下吗？" },
   1553: { text: "Whatever you do, the outcome will still be the same.", translation: "无论你怎么做，结果都还是一样。" },
-  1642: { translation: "真正的科学家不会那样想。", category: "work" },
+  1642: { translation: "真正的科学家不会那样想。", category: "daily" },
   1650: { translation: "我今天下午会用电子邮件发送。" },
   1675: { translation: "世界人口不久将翻一番。" },
   1779: { translation: "你打算怎么用这笔钱？" },
-  2117: { text: "When many enemies appear before you, look back and remember that you have many allies too.", translation: "当许多敌人出现在你面前时，回头看看，别忘了你也有许多盟友。", category: "social" },
-  2144: { translation: "如果需要更多屏幕空间，可以关闭侧边栏。", category: "work" },
+  2117: { text: "When many enemies appear before you, look back and remember that you have many allies too.", translation: "当许多敌人出现在你面前时，回头看看，别忘了你也有许多盟友。", category: "daily" },
+  2144: { translation: "如果需要更多屏幕空间，可以关闭侧边栏。", category: "daily" },
   2476: { translation: "那您跟我来一下吧。我们去仓库看看，说不定能在那里找到。", category: "shopping" },
   2525: { translation: "我们很可能会去，不过要看天气后再决定。", category: "travel" },
   2593: { translation: "我和同事做着同样的工作，但公司答应很快给她升职。" },
-  2596: { text: "If you have concerns about our company, please explain them clearly so we can respond.", translation: "如果你对我们公司有意见，请清楚说明，以便我们回应。", category: "work" },
-  2722: { translation: "在电子邮件时代，收到朋友寄来的纸质信件会让我格外开心。", category: "social" },
-  2907: { text: "Being open to love can feel difficult, but meaningful relationships are worth the effort.", translation: "敞开心扉去爱并不容易，但有意义的关系值得为之努力。", category: "social" },
+  2596: { text: "If you have concerns about our company, please explain them clearly so we can respond.", translation: "如果你对我们公司有意见，请清楚说明，以便我们回应。", category: "daily" },
+  2722: { translation: "在电子邮件时代，收到朋友寄来的纸质信件会让我格外开心。", category: "daily" },
+  2907: { text: "Being open to love can feel difficult, but meaningful relationships are worth the effort.", translation: "敞开心扉去爱并不容易，但有意义的关系值得为之努力。", category: "daily" },
   2967: { translation: "父母努力让孩子明白诚实和勤奋的重要性。" },
   77: { translation: "我能帮上什么忙吗？" },
   109: { translation: "要我给你拿点喝的吗？" },
@@ -301,37 +316,41 @@ const sentencePackCache = new Map<number, Promise<SentenceItem[]>>();
 async function fetchSentencePack(pack: 1 | 2 | 3) {
   const start = (pack - 1) * 1000 + 1;
   const expectedBand: SentenceBand = pack === 1 ? "short" : pack === 2 ? "medium" : "long";
-  const categories = new Set<SentenceItem["category"]>(["daily", "social", "food", "travel", "shopping", "work", "help"]);
-  const validate = (value: unknown): value is SentenceItem[] => Array.isArray(value)
+  type RawSentenceItem = Omit<SentenceItem, "category"> & { category: RawSentenceCategory };
+  const validate = (value: unknown): value is RawSentenceItem[] => Array.isArray(value)
     && value.length === 1000
     && value.every((item, index) => item && typeof item === "object"
-      && (item as SentenceItem).id === start + index
-      && (item as SentenceItem).length === expectedBand
-      && typeof (item as SentenceItem).text === "string"
-      && (item as SentenceItem).text.trim().length > 0
-      && typeof (item as SentenceItem).translation === "string"
-      && (item as SentenceItem).translation.trim().length > 0
-      && Number.isInteger((item as SentenceItem).sourceId)
-      && (item as SentenceItem).sourceId > 0
-      && Number.isInteger((item as SentenceItem).translationId)
-      && (item as SentenceItem).translationId > 0
-      && typeof (item as SentenceItem).author === "string"
-      && (item as SentenceItem).author.trim().length > 0
-      && (item as SentenceItem).author !== "\\N"
-      && typeof (item as SentenceItem).translationAuthor === "string"
-      && (item as SentenceItem).translationAuthor.trim().length > 0
-      && (item as SentenceItem).translationAuthor !== "\\N"
-      && categories.has((item as SentenceItem).category));
+      && (item as RawSentenceItem).id === start + index
+      && (item as RawSentenceItem).length === expectedBand
+      && typeof (item as RawSentenceItem).text === "string"
+      && (item as RawSentenceItem).text.trim().length > 0
+      && typeof (item as RawSentenceItem).translation === "string"
+      && (item as RawSentenceItem).translation.trim().length > 0
+      && Number.isInteger((item as RawSentenceItem).sourceId)
+      && (item as RawSentenceItem).sourceId > 0
+      && Number.isInteger((item as RawSentenceItem).translationId)
+      && (item as RawSentenceItem).translationId > 0
+      && typeof (item as RawSentenceItem).author === "string"
+      && (item as RawSentenceItem).author.trim().length > 0
+      && (item as RawSentenceItem).author !== "\\N"
+      && typeof (item as RawSentenceItem).translationAuthor === "string"
+      && (item as RawSentenceItem).translationAuthor.trim().length > 0
+      && (item as RawSentenceItem).translationAuthor !== "\\N"
+      && RAW_SENTENCE_CATEGORIES.has((item as RawSentenceItem).category));
   return fetchJsonWithRecovery(`/data/tatoeba-sentences-${pack}.json?rev=${CONTENT_REVISION}`, validate);
 }
 
 export function loadSentencePack(pack: 1 | 2 | 3) {
   if (!sentencePackCache.has(pack)) {
-    sentencePackCache.set(pack, fetchSentencePack(pack).then((items) => items.map((item) => {
-      const correction = SENTENCE_CORRECTIONS[item.id];
-      const corrected = correction ? { ...item, ...correction, adapted: Boolean(correction.text || correction.translation) } : item;
-      return applySentenceDisplayCorrection(corrected);
-    })).catch((error) => {
+    sentencePackCache.set(pack, fetchSentencePack(pack).then((items) => [
+      ...items.map((raw) => {
+        const item: SentenceItem = { ...raw, category: normalizeRawCategory(raw.category) };
+        const correction = SENTENCE_CORRECTIONS[item.id];
+        const corrected = correction ? { ...item, ...correction, adapted: Boolean(correction.text || correction.translation) } : item;
+        return applySentenceDisplayCorrection(corrected);
+      }),
+      ...CURATED_SENTENCES[pack],
+    ]).catch((error) => {
       sentencePackCache.delete(pack);
       throw error;
     }));

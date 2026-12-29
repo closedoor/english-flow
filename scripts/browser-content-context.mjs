@@ -52,7 +52,8 @@ async function startScope(page, band, category) {
   await page.locator('.sentence-study-card').waitFor();
   const snapshot = await stored(page, keys.active);
   assert.equal(snapshot.band, band);
-  assert.equal(snapshot.category, category === '餐饮' ? 'food' : 'shopping');
+  const expectedCategory = { 餐厅: 'restaurant', 购物: 'shopping', 机场: 'airport', 酒店: 'hotel', 咖啡店: 'cafe', 日常: 'daily', 出行: 'travel', 救助: 'help' }[category];
+  assert.equal(snapshot.category, expectedCategory);
   assert.equal(snapshot.continuous, true);
   assert.equal(snapshot.kind, 'group');
   assert.equal(snapshot.mode, 'bilingual');
@@ -135,10 +136,10 @@ for (const engine of ['chromium', 'webkit']) {
     return observed;
   });
 
-  await check('new-food-course-includes-four-restaurant-cards', {}, async page => {
+  await check('new-restaurant-course-includes-four-restaurant-cards', {}, async page => {
     await page.locator('.bottom-nav').waitFor();
-    const snapshot = await startScope(page, 'short', '餐饮');
-    for (const id of [53, 72, 157, 166]) assert.ok(snapshot.sentenceIds.includes(id), `New food scope includes ${id}`);
+    const snapshot = await startScope(page, 'short', '餐厅');
+    for (const id of [53, 72, 157, 166]) assert.ok(snapshot.sentenceIds.includes(id), `New restaurant scope includes ${id}`);
     const observed = [];
     const last = Math.max(...[53, 72, 157, 166].map(id => snapshot.sentenceIds.indexOf(id)));
     for (let index = 0; index <= last; index++) {
@@ -148,6 +149,16 @@ for (const engine of ['chromium', 'webkit']) {
     }
     assert.deepEqual(observed.map(item => item.id), [53, 72, 157, 166]);
     return { sentenceIds: snapshot.sentenceIds, observed };
+  });
+
+  await check('new-eight-scenes-include-curated-airport-hotel-and-cafe-sentences', {}, async page => {
+    await page.locator('.bottom-nav').waitFor();
+    const airport = await startScope(page, 'short', '机场');
+    assert.ok(airport.sentenceIds.length >= 25, `Airport short scope should include curated sentences: ${airport.sentenceIds.length}`);
+    await page.getByRole('button', { name: '返回句库设置并保留进度', exact: true }).click();
+    const cafe = await startScope(page, 'short', '咖啡店');
+    assert.ok(cafe.sentenceIds.length >= 25, `Cafe short scope should include curated sentences: ${cafe.sentenceIds.length}`);
+    return { airportCount: airport.sentenceIds.length, cafeCount: cafe.sentenceIds.length };
   });
 
   for (const band of ['medium', 'long']) {

@@ -170,7 +170,7 @@ for (const engine of ['chromium', 'webkit']) {
       assert.equal(await page.getByRole('searchbox', { name: '搜索词库' }).isVisible(), false); await topStart(page, wordStart);
       const summary = page.locator('.word-range>summary'); await summary.focus(); await page.keyboard.press('Enter');
       await page.locator('.scene-list button').first().waitFor(); await page.locator('.scene-list button').first().click();
-      assert.match(await page.locator('#word-session-choice').innerText(), /日常/); await summary.click();
+      assert.match(await page.locator('#word-session-choice').innerText(), /机场/); await summary.click();
       await openSetupDetails(page, '.word-find'); await page.getByRole('searchbox', { name: '搜索词库' }).fill('the'); await page.locator('.library-list button').first().waitFor();
       await page.locator('.word-find>summary').click(); await openSetupDetails(page, '.word-find'); assert.equal(await page.getByRole('searchbox', { name: '搜索词库' }).inputValue(), 'the');
       await navigate(page, '句子'); await enabled(page, sentenceStart); assert.equal(await page.locator('h1').innerText(), '句子');

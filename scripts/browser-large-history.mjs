@@ -29,7 +29,7 @@ for (const engine of engines) {
         sessionStorage.setItem('large-history-seeded', '1');
         localStorage.setItem(keys.saved, JSON.stringify(savedIds));
         localStorage.setItem(keys.difficult, JSON.stringify(allIds));
-        localStorage.setItem(keys.preferences, JSON.stringify({ band: 'long', category: 'food', count: 10, mode: 'speak' }));
+        localStorage.setItem(keys.preferences, JSON.stringify({ band: 'long', category: 'restaurant', count: 10, mode: 'speak' }));
       }
       // The cards are tested silently; this is not physical audio acceptance.
       window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
@@ -58,10 +58,10 @@ for (const engine of engines) {
     assert.deepEqual(await resultIds(page), expected.slice(0, 30).map(s => s.id));
   });
 
-  await check('all-3000-favorites-keep-global-order-and-preferences', allIds, async page => {
+  await check('all-favorites-keep-global-order-and-preferences', allIds, async page => {
     const before = await page.evaluate(k => localStorage.getItem(k), keys.preferences);
     await page.locator('.sentence-summary button').filter({ hasText: '收藏句子' }).click();
-    await page.waitForFunction(() => document.querySelector('.sentence-result-count')?.textContent.includes('/ 3000 句'));
+    await page.waitForFunction(total => document.querySelector('.sentence-result-count')?.textContent.includes(`/ ${total} 句`), allIds.length);
     assert.deepEqual(await resultIds(page), allIds.slice(0, 30));
     await page.getByRole('button', { name: '再显示 30 句', exact: true }).click();
     assert.deepEqual(await resultIds(page), allIds.slice(0, 60));
@@ -70,9 +70,9 @@ for (const engine of engines) {
     assert.deepEqual(await page.evaluate(k => JSON.parse(localStorage.getItem(k)), keys.saved), allIds);
   });
 
-  await check('all-3000-needs-work-and-global-search-retain-correct-matches', allIds, async page => {
-    await page.getByRole('button', { name: '查看 3000 个待加强句子', exact: true }).click();
-    await page.waitForFunction(() => document.querySelector('.sentence-result-count')?.textContent.includes('/ 3000 句'));
+  await check('all-needs-work-and-global-search-retain-correct-matches', allIds, async page => {
+    await page.getByRole('button', { name: `查看 ${allIds.length} 个待加强句子`, exact: true }).click();
+    await page.waitForFunction(total => document.querySelector('.sentence-result-count')?.textContent.includes(`/ ${total} 句`), allIds.length);
     assert.deepEqual(await resultIds(page), allIds.slice(0, 30));
     await page.getByRole('button', { name: '‹ 返回句库搜索', exact: true }).click();
     for (const query of ['YOU', '我']) {

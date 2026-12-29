@@ -14,7 +14,7 @@ test("Tatoeba sentence library has three balanced packs and 3,000 unique pairs",
 });
 
 test("every sentence keeps bilingual text, attribution and a valid category", () => {
-  const categories = new Set(["daily", "social", "food", "travel", "shopping", "work", "help"]);
+  const categories = new Set(["airport", "hotel", "cafe", "restaurant", "daily", "travel", "help", "shopping"]);
   for (const item of items) {
     assert.ok(Number.isInteger(item.sourceId) && item.sourceId > 0);
     assert.ok(Number.isInteger(item.translationId) && item.translationId > 0);
@@ -32,10 +32,10 @@ test("every sentence keeps bilingual text, attribution and a valid category", ()
   }
 });
 
-test("ambiguous words do not put unrelated sentences into food or travel scenes", () => {
+test("ambiguous words do not put unrelated sentences into restaurant or travel scenes", () => {
   for (const item of items) {
-    if (/\bin order\b/i.test(item.text)) assert.notEqual(item.category, "food", `in order misclassified on ${item.id}`);
-    if (/^Bill\b/.test(item.text)) assert.notEqual(item.category, "food", `person name Bill misclassified on ${item.id}`);
+    if (/\bin order\b/i.test(item.text)) assert.notEqual(item.category, "restaurant", `in order misclassified on ${item.id}`);
+    if (/^Bill\b/.test(item.text)) assert.notEqual(item.category, "restaurant", `person name Bill misclassified on ${item.id}`);
     if (/leave the (?:lights|room)/i.test(item.text)) assert.notEqual(item.category, "travel", `generic leave misclassified on ${item.id}`);
   }
 });
@@ -54,7 +54,7 @@ test("sentence module loads packs on demand and exposes card learning, search, s
   assert.match(contentLoader, /signal: controller\.signal/);
   assert.match(contentLoader, /parseValidatedJson/);
   assert.match(sentenceData, /SENTENCE_CORRECTIONS/);
-  assert.match(sentenceData, /items\.map\(\(item\) => \{[\s\S]*?const correction = SENTENCE_CORRECTIONS\[item\.id\]/);
+  assert.match(sentenceData, /items\.map\(\(raw\) => \{[\s\S]*?const correction = SENTENCE_CORRECTIONS\[item\.id\]/);
   assert.match(page, /commonHeader\("句子", "听懂一句，再开口说一句"\)/);
   assert.match(page, /句子卡片/);
   assert.match(page, /还不熟悉/);
@@ -139,8 +139,8 @@ test("known awkward corpus sentences receive learner-friendly display correction
   assert.match(correctionBlock, /If the kitchen smells like smoke/);
   assert.match(correctionBlock, /Honest conversations are easier/);
   assert.match(correctionBlock, /Watching a film in English/);
-  assert.match(correctionBlock, /\n  74: \{ category: "food" \}/);
-  assert.match(correctionBlock, /\n  1924: \{ category: "work" \}/);
+  assert.match(correctionBlock, /\n  74: \{ category: "restaurant" \}/);
+  assert.match(correctionBlock, /\n  1924: \{ category: "daily" \}/);
   assert.match(correctionBlock, /\n  1928: \{ category: "shopping" \}/);
 });
 

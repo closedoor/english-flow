@@ -28,7 +28,7 @@ type DiscardRequest = {
   patternStart?: { reviewOnly: boolean };
 };
 type SentenceBand = "short" | "medium" | "long";
-type SentenceCategory = "all" | "daily" | "social" | "food" | "travel" | "shopping" | "work" | "help";
+type SentenceCategory = "all" | "airport" | "hotel" | "cafe" | "restaurant" | "daily" | "travel" | "help" | "shopping";
 type SentenceStage = "setup" | "cards" | "result";
 type SentenceLearningMode = "bilingual" | "speak";
 type SentenceSection = "library" | "patterns";
@@ -118,7 +118,7 @@ const tabItems: { id: Tab; label: string; icon: string }[] = [
 let STUDY_WORD_IDS = new Set<number>();
 let STUDY_WORD_BY_ID = new Map<number, WordItem>();
 const EMPTY_WORDS: WordItem[] = [];
-const EMPTY_SCENE_PACKS: Record<SceneId, WordItem[]> = { daily: [], restaurant: [], airport: [], hotel: [], shopping: [] };
+const EMPTY_SCENE_PACKS: Record<SceneId, WordItem[]> = { airport: [], hotel: [], cafe: [], restaurant: [], daily: [], travel: [], help: [], shopping: [] };
 const EMPTY_NGSL_META = { version: "1.2", count: 2809, fallbackExamples: 0 } as const;
 const ACTIVE_SESSION_TTL = 30 * DAY;
 const READING_TOTAL = 15;
@@ -133,9 +133,9 @@ const SENTENCE_PACK_BY_BAND: Record<SentenceBand, 1 | 2 | 3> = { short: 1, mediu
 const STORAGE_ERROR_EVENT = "english-flow-storage-error";
 const OFFLINE_CACHE_ERROR_EVENT = "english-flow-offline-cache-error";
 const sentenceCategories: { id: SentenceCategory; label: string }[] = [
-  { id: "all", label: "全部" }, { id: "daily", label: "日常" }, { id: "social", label: "社交" },
-  { id: "food", label: "餐饮" }, { id: "travel", label: "出行" }, { id: "shopping", label: "购物" },
-  { id: "work", label: "工作学习" }, { id: "help", label: "求助" },
+  { id: "all", label: "全部" }, { id: "airport", label: "机场" }, { id: "hotel", label: "酒店" },
+  { id: "cafe", label: "咖啡店" }, { id: "restaurant", label: "餐厅" }, { id: "daily", label: "日常" },
+  { id: "travel", label: "出行" }, { id: "help", label: "救助" }, { id: "shopping", label: "购物" },
 ];
 
 function cacheLoadedPageAssets() {
@@ -210,7 +210,9 @@ function cleanReadingAnswers(value: unknown): Record<string, number> {
 
 function cleanSentenceIds(value: unknown) {
   if (!Array.isArray(value)) return [];
-  return [...new Set(value.filter((id): id is number => Number.isInteger(id) && id >= 1 && id <= 3000))];
+  return [...new Set(value.filter((id): id is number => Number.isInteger(id) && (
+    (id >= 1 && id <= 3000) || (id >= 10001 && id <= 10115) || (id >= 11001 && id <= 11110) || (id >= 12001 && id <= 12075)
+  )))];
 }
 
 function isSentenceBand(value: unknown): value is SentenceBand {
@@ -248,9 +250,15 @@ function cleanSentenceSession(value: unknown): SentenceSessionSnapshot | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const item = value as Partial<SentenceSessionSnapshot>;
   const isRecent = Number.isFinite(item.updatedAt) && Number(item.updatedAt) >= 0 && Number(item.updatedAt) <= Date.now() + DAY && (item.continuous === true || Number(item.updatedAt) >= Date.now() - ACTIVE_SESSION_TTL);
-  if (item.version !== 1 || !isRecent || !isSentenceBand(item.band) || !isSentenceCategory(item.category) || (item.count !== 10 && item.count !== 20)) return null;
+  const rawCategory = item.category as unknown;
+  const migratedCategory = rawCategory === "food" ? "restaurant" : (rawCategory === "social" || rawCategory === "work") ? "daily" : rawCategory;
+  if (item.version !== 1 || !isRecent || !isSentenceBand(item.band) || !isSentenceCategory(migratedCategory) || (item.count !== 10 && item.count !== 20)) return null;
   const [minimumId, maximumId] = item.band === "short" ? [1, 1000] : item.band === "medium" ? [1001, 2000] : [2001, 3000];
-  const sentenceIds = cleanSentenceIds(item.sentenceIds).filter((id) => id >= minimumId && id <= maximumId).slice(0, item.continuous === true ? 1000 : item.count);
+  const [curatedMinId, curatedMaxId] = item.band === "short" ? [10001, 10115] : item.band === "medium" ? [11001, 11110] : [12001, 12075];
+  const bandCapacity = 1000 + (curatedMaxId - curatedMinId + 1);
+  const sentenceIds = cleanSentenceIds(item.sentenceIds)
+    .filter((id) => (id >= minimumId && id <= maximumId) || (id >= curatedMinId && id <= curatedMaxId))
+    .slice(0, item.continuous === true ? bandCapacity : item.count);
   if (!sentenceIds.length) return null;
   if (item.kind === "lookup" && (item.continuous === true || item.reviewOnly === true || sentenceIds.length !== 1)) return null;
   const allowedIds = new Set(sentenceIds);
@@ -260,7 +268,7 @@ function cleanSentenceSession(value: unknown): SentenceSessionSnapshot | null {
   const index = restoredCardIndex(item.sentenceIds, item.index, sentenceIds);
   const mode: SentenceLearningMode = isSentenceLearningMode(item.mode) ? item.mode : "bilingual";
   const kind = item.kind === "group" || item.kind === "lookup" ? item.kind : undefined;
-  return { version: 1, ...(item.continuous === true ? { continuous: true } : {}), ...(item.reviewOnly === true ? { reviewOnly: true } : {}), ...(kind ? { kind } : {}), updatedAt: Number(item.updatedAt), band: item.band, category: item.category, count: item.count, mode, sentenceIds, index, ratings };
+  return { version: 1, ...(item.continuous === true ? { continuous: true } : {}), ...(item.reviewOnly === true ? { reviewOnly: true } : {}), ...(kind ? { kind } : {}), updatedAt: Number(item.updatedAt), band: item.band, category: migratedCategory, count: item.count, mode, sentenceIds, index, ratings };
 }
 
 function cleanPatternSession(value: unknown): PatternSessionSnapshot | null {
@@ -868,7 +876,9 @@ export default function Home() {
     const storedSentencePreferencesValue = readStored<unknown>(STORAGE.sentencePreferences, {});
     const storedSentencePreferences = storedSentencePreferencesValue && typeof storedSentencePreferencesValue === "object" && !Array.isArray(storedSentencePreferencesValue) ? storedSentencePreferencesValue as { band?: unknown; category?: unknown; count?: unknown; mode?: unknown } : {};
     const normalizedSentenceBand: SentenceBand = isSentenceBand(storedSentencePreferences.band) ? storedSentencePreferences.band : "short";
-    const normalizedSentenceCategory: SentenceCategory = isSentenceCategory(storedSentencePreferences.category) ? storedSentencePreferences.category : "all";
+    const storedSentenceCategoryRaw = storedSentencePreferences.category;
+    const migratedSentenceCategory = storedSentenceCategoryRaw === "food" ? "restaurant" : (storedSentenceCategoryRaw === "social" || storedSentenceCategoryRaw === "work") ? "daily" : storedSentenceCategoryRaw;
+    const normalizedSentenceCategory: SentenceCategory = isSentenceCategory(migratedSentenceCategory) ? migratedSentenceCategory : "all";
     const normalizedSentenceCount: 10 | 20 = storedSentencePreferences.count === 20 ? 20 : 10;
     const normalizedSentenceMode: SentenceLearningMode = isSentenceLearningMode(storedSentencePreferences.mode) ? storedSentencePreferences.mode : "bilingual";
     const normalizedSentencePreferences = { band: normalizedSentenceBand, category: normalizedSentenceCategory, count: normalizedSentenceCount, mode: normalizedSentenceMode };
@@ -1926,7 +1936,7 @@ export default function Home() {
       if (!isLearningBackup(value, STORAGE_KEYS, BACKUP_OPTIONAL_KEYS)) throw new Error("Invalid backup");
       if (!isBackupContentCompatible(value, {
         word: (id) => STUDY_WORD_IDS.has(id),
-        sentence: (id) => id >= 1 && id <= 3000,
+        sentence: (id) => (id >= 1 && id <= 3000) || (id >= 10001 && id <= 10115) || (id >= 11001 && id <= 11110) || (id >= 12001 && id <= 12075),
         pattern: (id) => PATTERN_IDS.has(id),
         reading: (id) => READING_IDS.has(id),
       })) {
@@ -2641,8 +2651,8 @@ export default function Home() {
         {(hasSentenceKeyword || sentenceSavedOnly || sentenceReviewOnly) && <div className="sentence-result-list">{sentencePacksIncomplete && !filteredSentences.length ? <p role="status">{sentenceLoading ? "正在加载完整句库…" : sentenceSavedOnly ? "收藏记录仍保留，相关句库尚未载入。请重试缺少的句库。" : sentenceReviewOnly ? "待加强记录仍保留，相关句库尚未载入。请重试缺少的句库。" : "句库尚未完整载入，暂时无法确认是否有匹配句子。请重试缺少的句库。"}</p> : filteredSentences.length ? <>{sentencePacksIncomplete && <p className="browser-hint" role="status">{sentenceLoading ? "其余句库仍在加载，先显示已载入的结果。" : "部分句库未载入，当前仅显示已载入的结果。"}</p>}{filteredSentences.slice(0, sentenceResultLimit).map((item) => <button key={item.id} data-sentence-id={item.id} onClick={() => startSentenceSession(false, item)}><div><b lang="en">{item.text}</b><small>{item.translation}</small></div><i>›</i></button>)}<p className="sentence-result-count" role="status" aria-live="polite" aria-atomic="true">已显示 {Math.min(sentenceResultLimit, filteredSentences.length)} / {sentencePacksIncomplete ? "已载入 " : ""}{filteredSentences.length} 句</p>{sentenceResultLimit < filteredSentences.length && <button className="library-more" onClick={() => setSentenceResultLimit((value) => value + 30)}>再显示 {Math.min(30, filteredSentences.length - sentenceResultLimit)} 句</button>}</> : <p>{sentenceSavedOnly ? "还没有收藏句子。学习时点 ☆ 就能在这里找到。" : sentenceReviewOnly ? "当前没有待加强的句子。以后标记“还不熟悉”的句子会出现在这里。" : "没有找到相关句子，请换一个关键词。"}</p>}</div>}
       </div>
       </div></details>
-      <details className="setup-source"><summary>句库说明与来源</summary><div className="source-card sentence-license"><b>句库说明</b><p>共 3,000 组 Tatoeba 英汉对应句，短句、常用句、长句各 1,000 句。学习状态和当前卡片位置只保存在当前设备。</p><div><a href="https://tatoeba.org/en/downloads" target="_blank" rel="noreferrer">Tatoeba 数据与授权</a></div>
-        {currentSentence && <div className="sentence-source">{currentSentence.adapted ? "学习化整理自：" : "来源："}<a href={`https://tatoeba.org/en/sentences/show/${currentSentence.sourceId}`} target="_blank" rel="noreferrer">Tatoeba #{currentSentence.sourceId}</a>{currentSentence.adapted ? <> · 原始英/中贡献者：{currentSentence.author} / {currentSentence.translationAuthor}</> : <> · 英文 {currentSentence.author} · 中文 {currentSentence.translationAuthor}</>}</div>}
+      <details className="setup-source"><summary>句库说明与来源</summary><div className="source-card sentence-license"><b>句库说明</b><p>共 3,000 组 Tatoeba 英汉对应句（短句、常用句、长句各 1,000 句），并补充 300 句机场、酒店、咖啡店、餐厅与救助场景实用例句。学习状态和当前卡片位置只保存在当前设备。</p><div><a href="https://tatoeba.org/en/downloads" target="_blank" rel="noreferrer">Tatoeba 数据与授权</a></div>
+        {currentSentence && <div className="sentence-source">{currentSentence.curated ? "场景补充例句 · 词流英语整理" : <>{currentSentence.adapted ? "学习化整理自：" : "来源："}<a href={`https://tatoeba.org/en/sentences/show/${currentSentence.sourceId}`} target="_blank" rel="noreferrer">Tatoeba #{currentSentence.sourceId}</a>{currentSentence.adapted ? <> · 原始英/中贡献者：{currentSentence.author} / {currentSentence.translationAuthor}</> : <> · 英文 {currentSentence.author} · 中文 {currentSentence.translationAuthor}</>}</>}</div>}
       </div></details>
     </section>;
   };
@@ -2733,7 +2743,7 @@ export default function Home() {
     // A rounded percentage must not show completion before the final item.
     const percentFor = (done: number, total: number) => !total || !done ? 0 : done >= total ? 100 : Math.min(99.9, Number((done / total * 100).toFixed(2)));
     const wordPercent = percentFor(studiedWordCount, words.length);
-    const sentencePercent = percentFor(studiedSentenceCount, 3000);
+    const sentencePercent = percentFor(studiedSentenceCount, 3300);
     return <section className="page home-page home-dashboard">
       <div className="home-week">
         <header className="section-heading dashboard-heading" aria-label={`本周节奏，连续学习 ${streak} 天`}>
@@ -2759,7 +2769,7 @@ export default function Home() {
         <div className="section-heading"><h2 id="home-progress-title">学习进度</h2></div>
         <div className="dashboard-progress-list">
           <button className="dashboard-progress-row home-word-progress" onClick={() => setTab("learn")} aria-label={"单词，已学习 " + studiedWordCount + " / " + words.length + " 个，" + wordPercent + "%"}><span className="stat-icon mint" aria-hidden="true"><svg className="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="4" width="16" height="16" rx="3.5" /><path d="M8.5 9.5h7M8.5 13.5h5" /></svg></span><div className="dashboard-progress-copy"><p><b>单词</b><strong>{wordPercent}%</strong></p><small>已学习 {studiedWordCount} / {words.length} 个</small><i className="dashboard-progress-track" aria-hidden="true"><em style={{ width: wordPercent + "%" }} /></i></div><span aria-hidden="true"><svg className="ui-icon row-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 6 6 6-6 6" /></svg></span></button>
-          <button className="dashboard-progress-row home-sentence-progress" onClick={() => { setSentenceSection("library"); setTab("sentences"); }} aria-label={"句子，已学习 " + studiedSentenceCount + " / 3000 句，" + sentencePercent + "%"}><span className="stat-icon lilac" aria-hidden="true"><svg className="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v7a2.5 2.5 0 0 1-2.5 2.5H11l-4 3.5V16H7.5A2.5 2.5 0 0 1 5 13.5v-7Z" /><path d="M9 9.5h6M9 12.5h4" /></svg></span><div className="dashboard-progress-copy"><p><b>句子</b><strong>{sentencePercent}%</strong></p><small>已学习 {studiedSentenceCount} / 3,000 句</small><i className="dashboard-progress-track" aria-hidden="true"><em style={{ width: sentencePercent + "%" }} /></i></div><span aria-hidden="true"><svg className="ui-icon row-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 6 6 6-6 6" /></svg></span></button>
+          <button className="dashboard-progress-row home-sentence-progress" onClick={() => { setSentenceSection("library"); setTab("sentences"); }} aria-label={"句子，已学习 " + studiedSentenceCount + " / 3300 句，" + sentencePercent + "%"}><span className="stat-icon lilac" aria-hidden="true"><svg className="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v7a2.5 2.5 0 0 1-2.5 2.5H11l-4 3.5V16H7.5A2.5 2.5 0 0 1 5 13.5v-7Z" /><path d="M9 9.5h6M9 12.5h4" /></svg></span><div className="dashboard-progress-copy"><p><b>句子</b><strong>{sentencePercent}%</strong></p><small>已学习 {studiedSentenceCount} / 3,300 句</small><i className="dashboard-progress-track" aria-hidden="true"><em style={{ width: sentencePercent + "%" }} /></i></div><span aria-hidden="true"><svg className="ui-icon row-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 6 6 6-6 6" /></svg></span></button>
         </div>
       </section>
       <div className="dashboard-review-grid">

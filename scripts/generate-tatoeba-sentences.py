@@ -32,13 +32,14 @@ MALFORMED_ENGLISH = re.compile(r"\bdo(?:es)?\s+(?:i|you|we|they|he|she|it)\s+(?:
 T2S = OpenCC("t2s")
 
 CATEGORY_TERMS = {
-    "daily": "hello hi morning evening today tomorrow home room family friend weather time phone message talk speak tell ask help need want like know think feel remember sorry thanks please".split(),
-    "social": "meet invite together party weekend happy busy free love enjoy plan call visit birthday welcome conversation name live".split(),
-    "food": "food eat drink water coffee tea breakfast lunch dinner restaurant menu order table bread rice meat fish chicken fruit hungry".split(),
-    "travel": "airport flight train bus taxi ticket hotel room passport luggage travel trip station arrive road street map city".split(),
-    "shopping": "shop store buy pay price cost money cash card size clothes shirt shoes bag receipt cheap expensive sale".split(),
-    "work": "work office school study learn english teacher student class book read write email meeting job computer question answer lecture company project team employee function comments salary tuition".split(),
-    "help": "doctor hospital sick pain medicine problem lost police safe careful help emergency wrong broken".split(),
+    "airport": "airport flight flights plane airplane airline boarding passport customs luggage baggage gate terminal pilot visa".split(),
+    "hotel": "hotel motel hostel reservation reception lobby towel pillow blanket suite checkin checkout".split(),
+    "cafe": "coffee cafe espresso latte cappuccino mocha tea milk sugar cream cake pastry dessert toast cocoa".split(),
+    "restaurant": "food eat drink water breakfast lunch dinner restaurant menu order table bread rice meat fish chicken fruit hungry soup noodle".split(),
+    "daily": "hello hi morning evening today tomorrow home room family friend weather time phone message talk speak tell ask need want like know think feel remember sorry thanks please work office school study learn english teacher student class book read write email meeting job computer".split(),
+    "travel": "train bus taxi subway ticket travel trip station arrive road street map city transfer schedule platform".split(),
+    "help": "doctor hospital sick pain medicine problem lost police safe careful help emergency wrong broken ambulance pharmacy allergy fever".split(),
+    "shopping": "shop store buy pay price cost money cash card size clothes shirt shoes bag receipt cheap expensive sale market".split(),
 }
 
 

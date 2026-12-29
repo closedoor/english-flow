@@ -7,7 +7,7 @@ import ts from 'typescript';
 // response is substituted with the unchanged canonical packs. This is test
 // input, not evidence about network recovery or physical browser storage.
 export async function loadSentenceFixturePacks() {
-  const sources = Object.fromEntries(await Promise.all(['sentence-data', 'sentence-corrections'].map(async name => [name, await readFile(new URL(`../app/${name}.ts`, import.meta.url), 'utf8')])));
+  const sources = Object.fromEntries(await Promise.all(['sentence-data', 'sentence-corrections', 'sentence-curated'].map(async name => [name, await readFile(new URL(`../app/${name}.ts`, import.meta.url), 'utf8')])));
   const packs = await Promise.all([1, 2, 3].map(async n => JSON.parse(await readFile(new URL(`../public/data/tatoeba-sentences-${n}.json`, import.meta.url), 'utf8'))));
   const modules = new Map();
   function load(name) {

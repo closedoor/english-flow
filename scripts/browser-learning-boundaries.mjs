@@ -196,7 +196,7 @@ for (const engine of ['chromium', 'webkit']) {
       assert.equal(await stored(page, keys.sentence), null);assert.deepEqual(await stored(page, keys.sentenceDifficult), []);
       assert.deepEqual((await stored(page, keys.sentenceMastered)).sort((a, b) => a - b), sentenceIds);
       assert.deepEqual((await stored(page, keys.sentenceSeen)).sort((a, b) => a - b), sentenceIds);
-      await navigate(page, '首页');assert.match(await page.locator('.home-sentence-progress').innerText(), /33\.33%/);
+      await navigate(page, '首页');assert.match(await page.locator('.home-sentence-progress').innerText(), /30\.3%/);
       await page.reload();await page.locator('.bottom-nav').waitFor();assert.equal(await stored(page, keys.sentence), null);
     });
   }

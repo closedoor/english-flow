@@ -45,7 +45,7 @@ test('English and Chinese searches stay global while ordinary browsing respects 
     const term = normalize(sentenceSearch);
     const expected = all.filter(x => normalize(`${x.text} ${x.translation}`).includes(term)).map(x => x.id);
     for (const flags of [{}, { sentenceSavedOnly: true }, { sentenceReviewOnly: true }]) {
-      assert.deepEqual(run({ ...base, ...flags, sentenceBand: 'long', sentenceCategory: 'food', sentenceSearch, sentenceSaved: ids, sentenceDifficult: ids }).map(x => x.id), expected);
+      assert.deepEqual(run({ ...base, ...flags, sentenceBand: 'long', sentenceCategory: 'restaurant', sentenceSearch, sentenceSaved: ids, sentenceDifficult: ids }).map(x => x.id), expected);
     }
   }
   assert.deepEqual(run({ ...base, sentenceBand: 'medium', sentenceCategory: 'travel', sentenceSearch: '   ' }).map(x => x.id), packs[2].filter(x => x.category === 'travel').map(x => x.id));

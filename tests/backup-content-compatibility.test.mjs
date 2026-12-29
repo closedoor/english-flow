@@ -17,8 +17,8 @@ const { corePatterns } = await import(`data:text/javascript;base64,${Buffer.from
 const patternIds = new Set(corePatterns.map((item) => item.id));
 const readingIds = new Set(Array.from({ length: 15 }, (_, index) => `r${index + 1}`));
 const validators = {
-  word: (id) => (id >= 1 && id <= 2809) || (id >= 10001 && id <= 10050),
-  sentence: (id) => id >= 1 && id <= 3000,
+  word: (id) => (id >= 1 && id <= 2809) || (id >= 10001 && id <= 10080),
+  sentence: (id) => (id >= 1 && id <= 3000) || (id >= 10001 && id <= 10115) || (id >= 11001 && id <= 11110) || (id >= 12001 && id <= 12075),
   pattern: (id) => patternIds.has(id),
   reading: (id) => readingIds.has(id),
 };
@@ -27,7 +27,7 @@ const compatible = (value, context = validators) => backupApi.isLearningBackup(v
 
 for (const [key, validId, invalidId] of [
   ["wordflow-ngsl-mastered-v1", 1, 999999],
-  ["wordflow-ngsl-difficult-v1", 10001, 10051],
+  ["wordflow-ngsl-difficult-v1", 10001, 10081],
   ["wordflow-sentence-saved-v1", 1, 3001],
   ["wordflow-sentence-seen-v1", 3000, 3001],
   ["wordflow-sentence-mastered-v1", 1, 999999],
@@ -50,7 +50,7 @@ test("unknown schedule IDs and noncanonical aliases cannot create permanently du
     const value = backup({ "wordflow-ngsl-schedule-v1": { [id]: { due, stage: 1 } } });
     assert.equal(compatible(value), false, id);
   }
-  assert.equal(compatible(backup({ "wordflow-ngsl-schedule-v1": { 1: { due, stage: 1 }, 10050: { due: 1, stage: 5 } } })), true);
+  assert.equal(compatible(backup({ "wordflow-ngsl-schedule-v1": { 1: { due, stage: 1 }, 10080: { due: 1, stage: 5 } } })), true);
   assert.equal(compatible(backup({ "wordflow-ngsl-schedule-v1": { 1: { due: Date.now() + 86400000, stage: 2 }, "01": { due, stage: 1 } } })), false, "a canonical entry cannot conceal an old expired alias");
 });
 
@@ -217,7 +217,7 @@ test("reading recency and answers use the caller's actual known reading IDs", ()
 
 test("current content boundaries, missing old optional fields and future study dates retain format-1 compatibility", () => {
   const value = backup({
-    "wordflow-ngsl-mastered-v1": [1, 2809, 10001, 10050], "wordflow-sentence-saved-v1": [1, 1000, 1001, 2000, 2001, 3000],
+    "wordflow-ngsl-mastered-v1": [1, 2809, 10001, 10080], "wordflow-sentence-saved-v1": [1, 1000, 1001, 2000, 2001, 3000, 10001, 10115, 11001, 11110, 12001, 12075],
     "wordflow-pattern-mastered-v1": [...patternIds], "wordflow-reading-completed-v1": [...readingIds],
     "wordflow-days": ["2024-02-29", "2099-09-05"],
   });
