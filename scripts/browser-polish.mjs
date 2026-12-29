@@ -205,12 +205,54 @@ for (const engine of engines) {
     await openSetupDetails(page, '.speech-check');
     assert.equal(await page.locator('.speech-check-primary button').count(), 2);
     assert.equal(await page.locator('.speech-check-secondary button').count(), 2);
+    const speechHierarchy = await page.evaluate(() => {
+      const primary = parseFloat(getComputedStyle(document.querySelector('.speech-check-status > p:first-child')).fontSize);
+      const meta = parseFloat(getComputedStyle(document.querySelector('.speech-check-status .speech-check-meta')).fontSize);
+      return { primary, meta };
+    });
+    assert.ok(speechHierarchy.primary > speechHierarchy.meta, `Speech check status must stay larger than metadata: ${JSON.stringify(speechHierarchy)}`);
     for (const button of await page.locator('.speech-check button').all()) {
       const box = await button.boundingBox();
       assert.ok(box && box.height >= 44 && box.x >= 0 && box.x + box.width <= 320);
     }
     await noHorizontalOverflow(page);
+
+    await navigate(page, '首页');
+    const trackWidths = await page.evaluate(() => ({
+      word: document.querySelector('.home-word-progress .dashboard-progress-track em').getBoundingClientRect().width,
+      sentence: document.querySelector('.home-sentence-progress .dashboard-progress-track em').getBoundingClientRect().width,
+    }));
+    assert.ok(trackWidths.word >= 6, `Non-zero word progress must show a visible bar pill: ${JSON.stringify(trackWidths)}`);
+    assert.equal(trackWidths.sentence, 0, `Zero sentence progress must keep an empty bar: ${JSON.stringify(trackWidths)}`);
   }, { width: 320, height: 568 });
+
+  await check('targeted-speech-state-and-purple-sentence-theme-stay-consistent', async page => {
+    await navigate(page, '句子');
+    const navColor = await page.locator('.bottom-nav button.nav-sentences.active').evaluate(el => getComputedStyle(el).color.match(/\d+/g).map(Number));
+    assert.ok(navColor[2] > navColor[1], `Active Sentences nav tab should use purple accent: ${JSON.stringify(navColor)}`);
+    await page.waitForFunction(() => !document.querySelector('.sentence-page .setup-start')?.disabled);
+    await page.getByRole('button', { name: '开始学习句子', exact: true }).click();
+    await page.locator('.sentence-study-card').waitFor();
+    await page.evaluate(() => {
+      window.__holdSpeech = [];
+      window.speechSynthesis.speak = (utterance) => {
+        window.__polishSpeech.push({ text: utterance.text, lang: utterance.lang, rate: utterance.rate });
+        window.__holdSpeech.push(utterance);
+        utterance.onstart?.();
+      };
+    });
+    await page.getByRole('button', { name: '慢速播放', exact: true }).click();
+    await page.waitForFunction(() => {
+      const stage = document.querySelector('.phone-stage');
+      return stage?.dataset.speechState === 'playing' && stage?.dataset.speechTarget === 'sentence-slow';
+    });
+    await page.evaluate(() => window.__holdSpeech.at(-1)?.onend?.());
+    await page.waitForFunction(() => {
+      const stage = document.querySelector('.phone-stage');
+      return stage?.dataset.speechState === 'idle' && stage?.dataset.speechTarget === '';
+    });
+    await noHorizontalOverflow(page);
+  }, { width: 390, height: 844 });
 
   await check('desktop-arrow-keys-and-bottom-nav-anchor-stay-consistent', async page => {
     const navBottom = await page.locator('.bottom-nav').evaluate(el => Math.abs(el.getBoundingClientRect().bottom - window.innerHeight));

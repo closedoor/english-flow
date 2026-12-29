@@ -171,3 +171,16 @@ test("content corrections preserve ranked IDs, source packs, and unique answer t
     }
   }
 });
+
+test("every NGSL word displays an IPA phonetic transcription without altering source context", () => {
+  const missingPhonetics = words.filter((word) => !word.phonetic || !word.phonetic.trim()).map((word) => word.word);
+  assert.deepEqual(missingPhonetics, []);
+  for (const [word, phonetic] of [["surprisingly", "/səˈpraɪ.zɪŋ.li/"], ["website", "/ˈweb.saɪt/"], ["blog", "/blɒɡ/"]]) {
+    const item = byWord.get(word);
+    assert.equal(item.phonetic, phonetic);
+    assert.equal(item.example, originalByWord.get(word).example);
+    assert.equal(item.translation, originalByWord.get(word).translation);
+    assert.equal(item.id, originalByWord.get(word).id);
+    assert.equal(item.rank, originalByWord.get(word).rank);
+  }
+});

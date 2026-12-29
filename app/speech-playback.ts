@@ -15,6 +15,8 @@ const voiceOverrides = new Map<string, boolean>();
 
 export function getSpeechDiagnostic() { return { ...diagnostic }; }
 
+export function getSpeechPlaybackState(): SpeechPlaybackState { return playbackState; }
+
 function reportSpeech(phase: SpeechDiagnostic["phase"], utterance?: SpeechSynthesisUtterance, error: string | null = null) {
   diagnostic = { phase, language: utterance?.lang || diagnostic.language, voice: utterance?.voice?.name || "系统默认", error };
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(SPEECH_DIAGNOSTIC_EVENT, { detail: getSpeechDiagnostic() }));
@@ -300,7 +302,21 @@ function queueUtterance(run: number, text: string, rate: number, language: strin
 export function speak(text: string, rate = 0.82) {
   if (!isSpeechSupported() || !text.trim()) return false;
   if (!stopSpeech()) return false;
-  return queueUtterance(playbackRun, text, rate, "en-US", () => {}, () => {}, emitSpeechError);
+  emitPlaybackState("loading");
+  const queued = queueUtterance(
+    playbackRun,
+    text,
+    rate,
+    "en-US",
+    () => emitPlaybackState("playing"),
+    () => emitPlaybackState("idle"),
+    (error) => {
+      emitPlaybackState("idle");
+      emitSpeechError(error);
+    },
+  );
+  if (!queued && playbackState !== "idle") emitPlaybackState("idle");
+  return queued;
 }
 
 // Diagnostic controls use the same native queue as all learning modules. A

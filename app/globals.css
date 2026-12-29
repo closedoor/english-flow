@@ -1221,3 +1221,574 @@ button:focus-visible,input:focus-visible,a:focus-visible,[tabindex="-1"]:focus-v
     transition: width .24s ease;
   }
 }
+
+/* Batch 5: complete visual polish, typography rhythm, purple theme unification, contrast, and responsive hardening. */
+button:disabled {
+  cursor: default;
+}
+
+.check-icon { width: 17px; height: 17px; }
+.settings-icon { width: 18px; height: 18px; color: #526273; }
+.dialog-icon { width: 25px; height: 25px; }
+.result-icon { width: 38px; height: 38px; }
+
+/* Refined Chinese headers: calm tracking on Chinese eyebrows, fluid title scale */
+.simple-header .eyebrow {
+  margin: 0 0 5px;
+  font-size: .75rem;
+  font-weight: 650;
+  letter-spacing: .03em;
+  color: #526071;
+}
+.simple-header h1 {
+  font-size: clamp(1.625rem, 6.8vw, 1.875rem);
+  line-height: 1.2;
+  letter-spacing: -.035em;
+}
+
+/* Crisp tabular numerals for counters, ranks, percentages, and speed controls */
+.dashboard-progress-copy strong,
+.dashboard-progress-copy small,
+.record-study-days > b,
+.result-stats b,
+.sentence-summary b,
+.library-list button > span,
+.segment-control button span,
+.review-pager span,
+.word-slow,
+.sentence-slow {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Higher contrast secondary actions and route selection checkmarks */
+.secondary-action {
+  color: #3f4e60;
+  border-color: #d6dde0 !important;
+}
+.secondary-action.is-difficult {
+  border-color: #e49a7f !important;
+  background: #fff2ed;
+  color: #8c3f29;
+}
+.path-card.selected,
+.scene-list button.selected {
+  border-color: #17634f;
+  background: #f2faf6;
+}
+.path-card i,
+.scene-list i {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  color: #596d63;
+}
+.path-card.selected i,
+.scene-list button.selected i {
+  color: #17634f;
+}
+
+/* Home dashboard micro-craft */
+.home-dashboard .week-card span.done.today {
+  outline: 2px solid rgba(255, 255, 255, .86);
+  outline-offset: 2px;
+}
+.week-today-dot {
+  display: block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #b9efd7;
+}
+.dashboard-progress-row {
+  padding: 16px;
+}
+.home-settings-entry > .home-settings-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+/* Bottom navigation: match sentence purple accent when on Sentences tab */
+.bottom-nav button.nav-sentences.active {
+  background: #ede9f9;
+  color: #463b78;
+}
+
+/* Theme badges and primary start CTAs */
+.setup-page.simple-setup .avatar-button {
+  background: linear-gradient(145deg, #1d755e 0%, #145342 100%);
+  box-shadow: 0 4px 12px rgba(23, 99, 79, .22);
+}
+.sentence-page.simple-setup .avatar-button {
+  background: linear-gradient(145deg, #6255a0 0%, #463b78 100%);
+  box-shadow: 0 4px 12px rgba(81, 70, 135, .24);
+}
+.simple-setup .setup-start {
+  background-color: #17634f;
+  background-image: linear-gradient(180deg, #1b705a 0%, #165c49 100%);
+}
+.sentence-page.simple-setup .setup-start {
+  background-color: #514687;
+  background-image: linear-gradient(180deg, #5d5196 0%, #4a3f7d 100%);
+}
+.setup-disclosure[open] {
+  border-color: #c8dcd2;
+}
+.sentence-page .setup-disclosure[open] {
+  border-color: #d4cbe8;
+}
+
+/* Search & filter list ergonomics, thin scrollbars, and 200% font hardening */
+.library-list,
+.sentence-result-list,
+.immersive-learning > .word-card,
+.immersive-learning > .sentence-study-card {
+  scrollbar-width: thin;
+  scrollbar-color: #cad4cf transparent;
+}
+.sentence-result-list,
+.sentence-learn-page > .sentence-study-card {
+  scrollbar-color: #cec7e0 transparent;
+}
+.library-list button {
+  grid-template-columns: minmax(46px, auto) minmax(0, 1fr) 18px;
+  gap: 8px;
+}
+.library-list button > span {
+  font-size: .75rem;
+}
+.library-list i,
+.sentence-result-list i,
+.install-card i {
+  display: grid;
+  place-items: center;
+  color: #596d63;
+}
+.sentence-result-list i {
+  color: #65598a;
+}
+.sentence-category-grid button {
+  padding: 6px 6px;
+}
+.sentence-summary > div {
+  background: #fafaf8;
+}
+.sentence-summary > button {
+  border-color: #d8d2e8;
+  background: #fff;
+  box-shadow: 0 2px 6px rgba(81, 70, 135, .04);
+}
+.sentence-summary > button b {
+  color: #3a3066;
+}
+.sentence-summary > button.selected {
+  box-shadow: 0 0 0 1px #7c6db8;
+}
+
+/* Sentence purple theme complete unification (header, focus rings, result page) */
+.sentence-page button:focus-visible,
+.sentence-page input:focus-visible,
+.sentence-page a:focus-visible,
+.sentence-page [tabindex="-1"]:focus-visible,
+.sentence-learn-page button:focus-visible,
+.sentence-learn-page [tabindex="-1"]:focus-visible,
+.sentence-result-page button:focus-visible {
+  outline-color: #514687;
+}
+.sentence-learn-page > .compact-header > .round-button,
+.sentence-learn-page .sentence-utility-actions > .round-button {
+  background: #fff;
+  border-color: #e0d9ec;
+  color: #3a3066;
+  box-shadow: 0 2px 6px rgba(49, 36, 91, .05);
+}
+.sentence-learn-page .sentence-utility-actions > .sentence-bookmark {
+  color: #8b6b26;
+}
+.sentence-learn-page .sentence-utility-actions > .sentence-bookmark.saved {
+  background: #fff3d9;
+  border-color: #e8d49f;
+  color: #805c12;
+}
+.sentence-learn-page .sentence-english {
+  color: #1d2a40;
+}
+.sentence-learn-page .sentence-translation {
+  color: #4c4166;
+}
+.sentence-learn-page .sentence-card-actions .sentence-pager > button {
+  color: #3f3563;
+  border-color: #dfd8ec;
+}
+.sentence-learn-page .sentence-card-actions .sentence-pager > .sentence-replay {
+  color: #fff;
+  background: #514687;
+}
+.sentence-learn-page .reveal-answer {
+  box-shadow: 0 6px 16px rgba(81, 70, 135, .20);
+}
+.sentence-result-page .result-mark {
+  background: #ede9f9;
+  color: #514687;
+}
+.sentence-result-page .primary-action {
+  background: #514687;
+}
+
+/* Word card typographic craft */
+.immersive-learning .scene-pill {
+  border: 1px solid #dce8e2;
+  padding: 6px 12px;
+}
+.immersive-learning .word-heading p {
+  font-weight: 500;
+  letter-spacing: .015em;
+}
+.immersive-learning .word-heading strong {
+  color: #155744;
+}
+.immersive-learning .word-heading small {
+  border: 1px solid #dce6e1;
+}
+.immersive-learning .card-divider {
+  background: linear-gradient(90deg, transparent, #e4e9e5 12%, #e4e9e5 88%, transparent);
+}
+.immersive-learning .chips span {
+  border-radius: 11px;
+  padding: 7px 12px;
+  background: #f5f7f4;
+  border-color: #e2e8e3;
+  color: #24374a;
+  font-weight: 600;
+}
+.immersive-learning .example-box {
+  padding: 16px 17px;
+  border-radius: 20px;
+  border-color: #d5e6dc;
+  background: linear-gradient(160deg, #eff8f4 0%, #f5faf7 100%);
+}
+.immersive-learning .example-box p {
+  margin: 8px 0 8px;
+  font-weight: 650;
+  color: #17243b;
+}
+.immersive-learning .example-box small {
+  color: #465d55;
+}
+.example-box mark,
+.mini-example mark {
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: #c2ebd9;
+  color: #0f4e3d;
+  font-weight: 750;
+}
+
+/* Targeted playback feedback across every audio control (driven by phone-stage data attributes) */
+.phone-stage[data-speech-target="word"] .immersive-learning .example-box button.is-speaking,
+.phone-stage[data-speech-target="word"] .immersive-learning .example-box button.is-loading,
+.phone-stage[data-speech-target="word-slow"] .immersive-learning .example-box button.is-speaking,
+.phone-stage[data-speech-target="word-slow"] .immersive-learning .example-box button.is-loading {
+  background: rgba(23, 99, 79, .08);
+  color: #17634f;
+  animation: none;
+}
+.phone-stage[data-speech-target="sentence-slow"] .sentence-learn-page .sentence-card-actions .sentence-pager > .sentence-replay.is-speaking,
+.phone-stage[data-speech-target="sentence-slow"] .sentence-learn-page .sentence-card-actions .sentence-pager > .sentence-replay.is-loading {
+  background: #514687;
+  animation: none;
+}
+.phone-stage[data-speech-state="playing"][data-speech-target="word"] .immersive-learning .sound-button,
+.phone-stage[data-speech-state="playing"][data-speech-target="review-word"] .review-top button {
+  background: #124d3d;
+}
+.phone-stage[data-speech-state="loading"][data-speech-target="word"] .immersive-learning .sound-button,
+.phone-stage[data-speech-state="loading"][data-speech-target="review-word"] .review-top button {
+  background: #277a63;
+}
+.phone-stage[data-speech-state="playing"][data-speech-target="word-slow"] .immersive-learning .word-slow {
+  background: #17634f;
+  border-color: #17634f;
+  color: #fff;
+}
+.phone-stage[data-speech-state="loading"][data-speech-target="word-slow"] .immersive-learning .word-slow {
+  background: #e4f3ec;
+  border-color: #8bc4ae;
+  color: #145342;
+}
+.phone-stage[data-speech-state="playing"][data-speech-target="sentence-slow"] .sentence-learn-page .sentence-utility-actions > .sentence-slow {
+  background: #514687;
+  border-color: #514687;
+  color: #fff;
+}
+.phone-stage[data-speech-state="loading"][data-speech-target="sentence-slow"] .sentence-learn-page .sentence-utility-actions > .sentence-slow {
+  background: #ede9f9;
+  border-color: #9e91cc;
+  color: #3a3066;
+}
+.phone-stage[data-speech-state="playing"][data-speech-target=""] .mini-example-sound {
+  background: #17634f;
+  color: #fff;
+}
+.phone-stage[data-speech-state="loading"][data-speech-target=""] .mini-example-sound {
+  background: rgba(23, 99, 79, .18);
+}
+
+/* Review card 200% large-text resilience */
+.rating-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.rating-grid button {
+  padding: 8px 4px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 380px) {
+  .rating-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Records & Settings: unified card rhythm, SVG disclosure chevrons, SpeechCheck hierarchy, and source attribution layout */
+.app-version-panel {
+  margin: calc(12px + var(--safe-top, env(safe-area-inset-top))) max(20px, var(--safe-right, env(safe-area-inset-right))) 0 max(20px, var(--safe-left, env(safe-area-inset-left)));
+  box-shadow: 0 2px 6px rgba(22, 51, 43, .03), 0 8px 20px rgba(22, 51, 43, .04);
+}
+@media (max-width: 360px) {
+  .app-version-panel {
+    margin-inline: max(15px, var(--safe-left, env(safe-area-inset-left))) max(15px, var(--safe-right, env(safe-area-inset-right)));
+  }
+}
+.records-page .backup-management,
+.records-page .data-management,
+.records-page .setup-details,
+.records-page .install-card {
+  margin-top: 14px;
+  border-radius: 20px;
+  box-shadow: 0 2px 6px rgba(22, 51, 43, .025), 0 8px 20px rgba(22, 51, 43, .04);
+}
+.records-page .simple-header + .backup-management {
+  margin-top: 18px;
+}
+.records-page .setup-details > summary::after {
+  content: none;
+}
+.records-page .setup-details > summary > .summary-chevron {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  color: #526071;
+}
+.records-page .setup-details[open] > summary > .summary-chevron {
+  transform: rotate(180deg);
+}
+.records-page .setup-details[open] {
+  border-color: #c8dcd2;
+}
+.speech-check .source-card > p {
+  font-size: .8125rem;
+  line-height: 1.65;
+  color: #526071;
+}
+.speech-check-status > p:first-child {
+  font-size: .875rem;
+  font-weight: 650;
+  color: var(--ink);
+  line-height: 1.55;
+}
+.speech-check-status .speech-check-meta {
+  margin-top: 6px;
+  font-size: .75rem;
+  color: #526071;
+  line-height: 1.5;
+}
+.speech-check-status.is-requested,
+.speech-check-status.is-recovering {
+  border-color: #d6e2dd;
+  background: #f4f8f6;
+}
+.speech-check-status.is-ended {
+  border-color: #cfe0d8;
+  background: #f4faf7;
+}
+.source-card p {
+  font-size: .8125rem;
+  line-height: 1.65;
+  color: #526071;
+}
+.source-card > div:not(.sentence-source) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.source-card a {
+  padding: 0 12px;
+  border: 1px solid #d4e3dc;
+  border-radius: 10px;
+  background: #eef6f3;
+  color: #195b49;
+  font-size: .8125rem;
+  font-weight: 700;
+}
+.sentence-page .source-card a {
+  border-color: #dcd4ec;
+  background: #f2eef9;
+  color: #463b78;
+}
+.source-card .sentence-source {
+  display: block;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #e7e5ee;
+  color: #526071;
+  font-size: .75rem;
+  line-height: 1.7;
+}
+.source-card .sentence-source a {
+  border: 0;
+  background: transparent;
+  padding: 0 4px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  vertical-align: baseline;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Result & dialog card refinement */
+.result-stats {
+  box-shadow: 0 2px 8px rgba(22, 51, 43, .03), 0 10px 24px rgba(22, 51, 43, .05);
+}
+.result-mark {
+  transform: none;
+}
+
+/* Desktop framing refinement */
+@media (min-width: 700px) {
+  .phone-stage:not(.is-immersive) {
+    border: 1px solid rgba(23, 36, 59, .06);
+    border-bottom: 0;
+    box-shadow: 0 12px 48px rgba(23, 36, 59, .10);
+  }
+  .phone-stage.is-immersive {
+    border-inline: 1px solid rgba(23, 36, 59, .06);
+    box-shadow: 0 0 48px rgba(23, 36, 59, .09);
+  }
+}
+
+/* Calm desktop pointer hover states */
+@media (hover: hover) and (pointer: fine) {
+  .bottom-nav button:not(.active):hover {
+    background: #f1f4f1;
+    color: #2f3e4e;
+  }
+  .simple-setup .setup-start:not(:disabled):hover {
+    background: #135241;
+  }
+  .sentence-page.simple-setup .setup-start:not(:disabled):hover,
+  .sentence-learn-page .primary-action:not(.is-mastered):not(:disabled):hover,
+  .sentence-learn-page .reveal-answer:not(:disabled):hover,
+  .sentence-result-page .primary-action:not(:disabled):hover {
+    background: #433973;
+  }
+  .learn-page:not(.sentence-learn-page) .primary-action:not(.is-mastered):not(:disabled):hover,
+  .review-page .primary-action:not(:disabled):hover,
+  .result-page:not(.sentence-result-page) .primary-action:not(:disabled):hover {
+    background: #135241;
+  }
+  .secondary-action:not(.is-difficult):not(:disabled):hover {
+    background: #f5f7f6;
+    border-color: #c4ced0 !important;
+  }
+  .immersive-learning .sentence-pager button:not(:disabled):hover {
+    background: #ebf1ed;
+    border-color: #cbd7d0;
+  }
+  .sentence-learn-page .sentence-card-actions .sentence-pager > button:not(.sentence-replay):not(:disabled):hover {
+    background: #f2eef9;
+    border-color: #cdc2e6;
+  }
+  .sentence-learn-page .sentence-card-actions .sentence-pager > .sentence-replay:not(:disabled):hover {
+    background: #433973;
+  }
+  .immersive-learning .sound-button:not(:disabled):hover,
+  .review-top button:not(:disabled):hover {
+    background: #135241;
+  }
+  .immersive-learning .example-box button:not(.is-speaking):not(:disabled):hover,
+  .mini-example-sound:not(.is-speaking):not(:disabled):hover {
+    background: rgba(23, 99, 79, .15);
+  }
+  .immersive-learning > .compact-header > .round-button:not(:disabled):hover {
+    background: #eef2ef;
+    border-color: #cfd8d3;
+  }
+  .sentence-learn-page > .compact-header > .round-button:not(:disabled):hover,
+  .sentence-learn-page .sentence-utility-actions > .round-button:not(.saved):not(.is-speaking):not(:disabled):hover {
+    background: #f3effa;
+    border-color: #cec4e6;
+  }
+  .library-list button:hover {
+    background: #f4f8f5;
+  }
+  .sentence-result-list > button:hover {
+    background: #f6f3fb;
+  }
+  .sentence-summary > button:not(.selected):hover {
+    border-color: #b7aad9;
+    background: #f8f5fc;
+  }
+  .sentence-categories button:not(.selected):hover {
+    border-color: #b7aad9;
+    background: #f8f5fc;
+  }
+  .review-reveal:not(:disabled):hover {
+    background: #182c4b;
+  }
+  .review-pager button:not(:disabled):hover {
+    background: #edf2ef;
+    border-color: #cfd8d3;
+  }
+  .rating-grid button:hover {
+    filter: brightness(.97);
+  }
+  .backup-actions button:first-child:not(:disabled):hover,
+  .speech-check .speech-check-primary button:not(:disabled):hover {
+    background: #135241;
+    border-color: #135241;
+  }
+  .backup-actions button:last-child:not(:disabled):hover,
+  .speech-check .speech-check-secondary button:not(:disabled):hover {
+    background: #f3f8f5;
+    border-color: #9ec4b6;
+  }
+  .data-management button:not(:disabled):hover {
+    background: #ffece8;
+    border-color: #d89b93;
+  }
+  .app-version-actions button:not(:disabled):hover {
+    background: #f4faf7;
+    border-color: #79a796;
+  }
+}
+
+/* Smooth chevron and targeted speak rings strictly gated for reduced motion */
+@media (prefers-reduced-motion: no-preference) {
+  .records-page .setup-details > summary > .summary-chevron {
+    transition: transform .18s ease;
+  }
+  .phone-stage[data-speech-state="playing"][data-speech-target="word"] .immersive-learning .sound-button,
+  .phone-stage[data-speech-state="playing"][data-speech-target="review-word"] .review-top button,
+  .phone-stage[data-speech-state="playing"][data-speech-target=""] .mini-example-sound,
+  .phone-stage[data-speech-state="playing"][data-speech-target="word-slow"] .immersive-learning .word-slow {
+    animation: ef-speak-ring 1.6s ease-out infinite;
+  }
+  .phone-stage[data-speech-state="playing"][data-speech-target="sentence-slow"] .sentence-learn-page .sentence-utility-actions > .sentence-slow {
+    animation: ef-sentence-speak-ring 1.6s ease-out infinite;
+  }
+}

@@ -178,4 +178,8 @@ export const wordCardCorrections: Record<string, WordCardCorrection> = {
   bloody: { meaning: "血腥的；沾血的；该死的（英式粗话）", example: "The word ‘bloody’ can sound rude in British English.", translation: "‘bloody’在英式英语中可能显得粗鲁。", exampleForm: "bloody", collocations: ["bloody difficult", "a bloody mess"] },
   stupid: { example: "It was a stupid mistake, but I learned from it.", translation: "那是个愚蠢的错误，但我从中吸取了教训。", exampleForm: "stupid", collocations: ["stupid mistake", "feel stupid"] },
   destruction: { example: "The storm caused serious destruction along the coast.", translation: "暴风雨对沿海地区造成了严重破坏。", exampleForm: "destruction", collocations: ["serious destruction", "cause destruction"] },
+  // Fill the last three NGSL entries whose upstream source omitted IPA phonetics.
+  surprisingly: { phonetic: "/səˈpraɪ.zɪŋ.li/", example: "The small room was surprisingly quiet.", translation: "这个小房间出人意料地安静。", exampleForm: "surprisingly", collocations: ["was surprisingly", "surprisingly quiet"] },
+  website: { phonetic: "/ˈweb.saɪt/", example: "I really like the concept of this website.", translation: "我觉得这个网站的概念非常好。", exampleForm: "website", collocations: ["this website", "of this website"] },
+  blog: { phonetic: "/blɒɡ/", example: "Have you ever written a blog?", translation: "你写过博客吗？", exampleForm: "blog", collocations: ["a blog", "written a blog"] },
 };

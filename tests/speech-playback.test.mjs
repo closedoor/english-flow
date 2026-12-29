@@ -319,3 +319,26 @@ test("a resumed queued segment can start synchronously without a later false tim
   assert.equal(states.at(-1), "playing");
   assert.deepEqual(errors, []);
 });
+
+test("single-utterance speak emits loading, playing, and idle states across completion, error, and stop", (t) => {
+  const { spoken, states, errors } = delayedSpeech(t);
+  assert.equal(speech.speak("hello"), true);
+  assert.equal(states.at(-1), "loading");
+  spoken[0].onstart();
+  assert.equal(states.at(-1), "playing");
+  spoken[0].onend();
+  assert.equal(states.at(-1), "idle");
+
+  assert.equal(speech.speak("blocked"), true);
+  assert.equal(states.at(-1), "loading");
+  spoken[1].onerror({ error: "not-allowed" });
+  assert.equal(states.at(-1), "idle");
+  assert.deepEqual(errors, ["not-allowed"]);
+
+  assert.equal(speech.speak("canceled early"), true);
+  assert.equal(states.at(-1), "loading");
+  speech.stopSpeech();
+  assert.equal(states.at(-1), "idle");
+  spoken[2].onstart?.();
+  assert.equal(states.at(-1), "idle");
+});

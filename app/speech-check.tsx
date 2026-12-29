@@ -36,7 +36,7 @@ export default function SpeechCheck() {
   return <details className="setup-details speech-check" onToggle={(event) => {
     if (!event.currentTarget.open) stopSpeech();
   }}>
-    <summary>语音检查</summary>
+    <summary><span>语音检查</span><span className="summary-chevron" aria-hidden="true"><svg className="ui-icon chevron-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg></span></summary>
     <div className="source-card">
       <p>无声时可在这里试听。检查只使用测试句子，不改变学习进度。</p>
       <div className="speech-check-actions speech-check-primary">
