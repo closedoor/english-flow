@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { sentenceRanges } from "./learning-modules.mjs";
 
 const OFFICIAL_SITE = "https://english-flow-mwnn.onrender.com";
 
@@ -9,6 +10,8 @@ test("exports production title, official metadata and deployment identity", asyn
   const origin = new URL(process.env.RENDER_EXTERNAL_URL || OFFICIAL_SITE).origin;
   const buildInfo = JSON.parse(await readFile(new URL("../dist/client/build-info.json", import.meta.url), "utf8"));
   assert.ok(html.includes("<title>词流英语</title>"));
+  const count = sentenceRanges.TOTAL_SENTENCE_COUNT.toLocaleString("en-US");
+  assert.ok(html.includes(`${count} 组英汉句`), "page description includes the full sentence library");
   assert.ok(html.includes(`property="og:image" content="${new URL("/og.png", origin).href}"`));
   assert.ok(html.includes(`rel="manifest" href="${new URL("/manifest.webmanifest", origin).href}"`));
   assert.ok(html.includes('name="twitter:card" content="summary_large_image"'));

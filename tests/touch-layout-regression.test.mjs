@@ -93,8 +93,8 @@ test('word and sentence cards share the guarded touch-ending handler',()=>{
   for (const move of ['moveCard','moveSentence']) assert.ok(source.includes(`onTouchEnd={(event) => endCardSwipe(event, ${move})}`));
   assert.equal((source.match(/onTouchCancel=\{\(\) => \{ touchStart.current = null; \}\}/g)||[]).length,2);
 });
-test('reading detail retains the device safe area instead of overriding it',()=>{
-  assert.match(styles,/\.reading-detail-page\{padding-top:calc\(16px \+ env\(safe-area-inset-top\)\)\}/);
+test('the immersive card page reserves space for the device top safe area',()=>{
+  assert.match(styles,/\.page\.learn-page\.immersive-learning\s*\{[^}]*padding:\s*calc\([^;]*env\(safe-area-inset-top\)/);
 });
 test('quiz pause text has a content-width column and cannot wrap into an icon slot',()=>{
   assert.match(styles,/\.quiz-page \.compact-header\{grid-template-columns:max-content minmax\(0,1fr\) 44px/);

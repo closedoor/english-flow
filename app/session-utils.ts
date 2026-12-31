@@ -61,6 +61,19 @@ export function selectContinuousSession<T extends { id: string | number }>(
   return groups.flat();
 }
 
+// Continue forward after a rating, then return to cards skipped by swiping.
+export function nextUnratedIndex<Id extends string | number>(
+  cards: readonly { id: Id }[],
+  current: number,
+  ratings: Partial<Record<Id, unknown>>,
+) {
+  for (let offset = 1; offset <= cards.length; offset++) {
+    const index = (current + offset) % cards.length;
+    if (!ratings[cards[index].id]) return index;
+  }
+  return -1;
+}
+
 export function hasUnfinishedRatings<T extends string | number>(ids: T[], ratings: Partial<Record<T, unknown>>) {
   return ids.some((id) => !Object.prototype.hasOwnProperty.call(ratings, id));
 }

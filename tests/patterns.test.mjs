@@ -67,6 +67,8 @@ test("legacy pattern substitution practice reveals answers, rates progress and r
   assert.match(page, /newestSnapshot\(cleanPatternSession\(readJson<unknown>\(STORAGE\.patternActiveSession, null\)\), patternResumeSnapshotRef\.current\)/);
 });
 
-test("pattern summary cards fill their three-column grid", () => {
-  assert.match(styles, /\.pattern-summary>div\{width:auto\}/);
+test("the legacy pattern pager keeps both navigation buttons around the drill position", () => {
+  assert.match(page, /className="pattern-drill-pager"[^>]*><button[^\n]*上一组<\/button><span>\{patternDrillIndex \+ 1\} \/ 3<\/span><button[^\n]*下一组/);
+  assert.match(styles, /\.pattern-drill-pager\{[^}]*grid-template-columns:1fr auto 1fr/);
+  assert.match(styles, /\.pattern-drill-pager button\{[^}]*min-height:44px/);
 });

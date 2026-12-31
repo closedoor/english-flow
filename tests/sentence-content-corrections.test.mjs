@@ -1,50 +1,13 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import test from "node:test";
-import vm from "node:vm";
-import ts from "typescript";
+import { createContentFixture } from "../scripts/sentence-fixture-data.mjs";
 
-const root = new URL("../", import.meta.url);
-const sources = Object.fromEntries(await Promise.all(["sentence-data", "sentence-corrections", "sentence-curated"].map(async (name) => [name, await readFile(new URL(`app/${name}.ts`, root), "utf8")])));
-const packs = await Promise.all([1, 2, 3].map(async (pack) => JSON.parse(await readFile(new URL(`public/data/tatoeba-sentences-${pack}.json`, root), "utf8"))));
+const { packs, loadSentences } = await createContentFixture();
 const originalPacks = JSON.stringify(packs);
-const modules = new Map();
-
-// Compile and execute the production loader. Only the network boundary uses
-// isolated canonical packs; the loader's production validator still runs.
-function loadModule(name) {
-  if (modules.has(name)) return modules.get(name).exports;
-  if (name === "content-loader") return {
-    CONTENT_REVISION: "isolated-sentence-review",
-    async fetchJsonWithRecovery(url, validate) {
-      const pack = /\/data\/tatoeba-sentences-([123])\.json\?rev=/.exec(url)?.[1];
-      assert.ok(pack, `unexpected content request: ${url}`);
-      const items = structuredClone(packs[Number(pack) - 1]);
-      assert.equal(validate(items), true, `canonical pack ${pack} must pass the production validator`);
-      return items;
-    },
-  };
-  assert.ok(Object.hasOwn(sources, name), `unexpected module: ${name}`);
-  const compiledModule = { exports: {} };
-  modules.set(name, compiledModule);
-  const result = ts.transpileModule(sources[name], {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-    reportDiagnostics: true,
-  });
-  assert.deepEqual(result.diagnostics.filter((diagnostic) => diagnostic.category === ts.DiagnosticCategory.Error), [], `TypeScript compilation failed for ${name}`);
-  vm.runInNewContext(result.outputText, {
-    module: compiledModule,
-    exports: compiledModule.exports,
-    require(specifier) { return loadModule(specifier.replace(/^\.\//, "")); },
-  }, { filename: `app/${name}.ts` });
-  return compiledModule.exports;
-}
-
-const loader = loadModule("sentence-data");
-const loadedPacks = await Promise.all([1, 2, 3].map((pack) => loader.loadSentencePack(pack)));
-const sentences = JSON.parse(JSON.stringify(loadedPacks.flat()));
+const loadedPacks = await loadSentences();
+const sentences = loadedPacks.flat();
 const byId = new Map(sentences.map((item) => [item.id, item]));
-const rawItems = packs.flat();
+const rawItems = packs["tatoeba-sentences"].flat();
 const rawById = new Map(rawItems.map((item) => [item.id, item]));
 
 function expectCategories(groups) {

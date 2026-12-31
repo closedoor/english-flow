@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
+import { sentenceRanges } from "./learning-modules.mjs";
 
 const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
 const compile = (source) => ts.transpileModule(source, {
@@ -155,7 +156,7 @@ function review({ scheduled = true, known = false } = {}) {
   const render = () => vm.runInNewContext(reviewCode, {
     ...helpers, ...state, dueWords: [words[1], words[0]], wordbookWords: words.filter((word) => state.difficult.includes(word.id)),
     reviewActionLock: lock, reviewActionReleaseRef: release, window: { setTimeout() { return 1; }, clearTimeout() {} }, DAY: 86_400_000, REVIEW_AGAIN_DELAY: 600_000, noteStudyDay() {},
-    saveMastered: (update) => { state.mastered = update(state.mastered); }, saveDifficult: (update) => { state.difficult = update(state.difficult); }, saveSchedule: (update) => { state.schedule = update(state.schedule); },
+    setMastered: (update) => { state.mastered = update(state.mastered); }, setDifficult: (update) => { state.difficult = update(state.difficult); }, setSchedule: (update) => { state.schedule = update(state.schedule); },
     setReviewIndex: (value) => { state.reviewIndex = value; }, setReviewRevealedWordId: (value) => { state.reviewRevealedWordId = value; }, setReviewUndo: (value) => { state.reviewUndo = value; },
   });
   return { state, render, original };
@@ -306,7 +307,7 @@ test("completed speaking practice does not offer an empty retry and returns to t
 test("both retry snapshots remain compatible with the existing reload and backup session format", () => {
   const cleaners = vm.runInNewContext(compile(`${extract("function cleanSentenceIds", "function cleanStoredSchedule")}\n({ cleanSentenceSession, cleanPatternSession });`), {
     ...helpers, DAY: 86_400_000, ACTIVE_SESSION_TTL: 30 * 86_400_000,
-    sentenceCategories: [{ id: "travel" }], patternCategories: [{ id: "all" }], PATTERN_IDS: new Set(["p01", "p02", "p03"]),
+    ...sentenceRanges, sentenceCategories: [{ id: "travel" }], patternCategories: [{ id: "all" }], PATTERN_IDS: new Set(["p01", "p02", "p03"]),
   });
   const app = speakingResult();
   app.render().retryDifficultSentences();

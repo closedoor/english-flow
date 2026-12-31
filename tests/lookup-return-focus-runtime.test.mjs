@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import ts from 'typescript';
 
 const page=(await readFile(new URL('../app/page.tsx',import.meta.url),'utf8')).replace(/\r\n/g,'\n');
-const start=page.lastIndexOf('  useEffect(() => {',page.indexOf('// A shorter new article can clamp scroll'));
+const start=page.lastIndexOf('  useEffect(() => {',page.indexOf('const returningWord ='));
 const end=page.indexOf('\n\n  useEffect(() => {',start+1);
 assert.ok(start>=0&&end>start,'Extract the actual navigation effect');
 const js=ts.transpileModule(page.slice(start,end),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText;
@@ -16,8 +16,8 @@ function fixture(kind){
  const result={name:'original-result',focus(){document.activeElement=this;}};
  const browser={querySelector(selector){return selector.includes('button')?result:list;},focus(){document.activeElement=this;},scrollIntoView(){window.scrollY=500;}};
  const origin={id:15,scrollY:500,listScrollTop:100};
- const state={hydrated:true,tab:kind==='word'?'learn':'sentences',learnStage:'setup',sentenceSection:'library',sentenceStage:'setup',readingId:null,index:0,patternDrillIndex:0,patternIndex:0,patternStage:'setup',quizIndex:0,readingLevel:1,readingNavigation:0,reviewIndex:0,reviewView:'due',sentenceIndex:0,
-  readingPositionReadyRef:{current:false},readingPositionRef:{current:new Map()},wordBrowserReturnRef:{current:kind==='word'},wordBrowserOriginRef:{current:kind==='word'?origin:null},sentenceBrowserOriginRef:{current:kind==='sentence'?origin:null},wordBrowserRef:{current:browser},sentenceBrowserRef:{current:browser}};
+ const state={hydrated:true,tab:kind==='word'?'learn':'sentences',learnStage:'setup',sentenceSection:'library',sentenceStage:'setup',index:0,patternDrillIndex:0,patternIndex:0,patternStage:'setup',quizIndex:0,reviewIndex:0,reviewView:'due',sentenceIndex:0,
+  wordBrowserReturnRef:{current:kind==='word'},wordBrowserOriginRef:{current:kind==='word'?origin:null},sentenceBrowserOriginRef:{current:kind==='sentence'?origin:null},wordBrowserRef:{current:browser},sentenceBrowserRef:{current:browser}};
  const window={scrollY:0,scrollTo({top}){this.scrollY=top;},requestAnimationFrame(fn){frames.set(++frameId,fn);return frameId;},cancelAnimationFrame(id){frames.delete(id);},
   addEventListener(name,fn){if(!listeners.has(name))listeners.set(name,new Set());listeners.get(name).add(fn);},removeEventListener(name,fn){listeners.get(name)?.delete(fn);}};
  const context=vm.createContext({...state,window,document,useEffect(fn){cleanup=fn();}});

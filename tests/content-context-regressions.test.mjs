@@ -1,46 +1,11 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import test from "node:test";
-import vm from "node:vm";
-import ts from "typescript";
+import { createContentFixture } from "../scripts/sentence-fixture-data.mjs";
 
-const root = new URL("../", import.meta.url);
-const sources = Object.fromEntries(await Promise.all(["data", "word-corrections", "word-data", "sentence-data", "sentence-corrections", "sentence-curated"].map(async (name) => [name, await readFile(new URL(`app/${name}.ts`, root), "utf8")])));
-const packs = Object.fromEntries(await Promise.all(["ngsl-words", "tatoeba-sentences"].map(async (kind) => [kind, await Promise.all([1, 2, 3].map(async (pack) => JSON.parse(await readFile(new URL(`public/data/${kind}-${pack}.json`, root), "utf8"))))])));
+const { packs, loadSentences, loadWords } = await createContentFixture({ includeWords: true });
 const originalPacks = JSON.stringify(packs);
-const modules = new Map();
-
-// Exercise the display fields learners receive from the actual production
-// loaders. The only substitute is the isolated, validated network response.
-function loadModule(name) {
-  if (name === "content-loader") return {
-    CONTENT_REVISION: "isolated-context-regressions",
-    async fetchJsonWithRecovery(url, validate) {
-      const match = /\/data\/(ngsl-words|tatoeba-sentences)-([123])\.json\?rev=/.exec(url);
-      assert.ok(match, `unexpected content request: ${url}`);
-      const items = structuredClone(packs[match[1]][Number(match[2]) - 1]);
-      assert.equal(validate(items), true, `the production validator must accept ${url}`);
-      return items;
-    },
-  };
-  if (modules.has(name)) return modules.get(name).exports;
-  assert.ok(Object.hasOwn(sources, name), `unexpected module: ${name}`);
-  const compiledModule = { exports: {} };
-  modules.set(name, compiledModule);
-  const javascript = ts.transpileModule(sources[name], {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText;
-  vm.runInNewContext(javascript, {
-    module: compiledModule,
-    exports: compiledModule.exports,
-    require(specifier) { return loadModule(specifier.replace(/^\.\//, "")); },
-  }, { filename: `app/${name}.ts` });
-  return compiledModule.exports;
-}
-
-const wordData = await loadModule("word-data").loadWordData();
-const words = JSON.parse(JSON.stringify(wordData.words));
-const sentences = JSON.parse(JSON.stringify((await Promise.all([1, 2, 3].map((pack) => loadModule("sentence-data").loadSentencePack(pack)))).flat()));
+const words = await loadWords();
+const sentences = (await loadSentences()).flat();
 const byWord = new Map(words.map((item) => [item.word, item]));
 const bySentenceId = new Map(sentences.map((item) => [item.id, item]));
 

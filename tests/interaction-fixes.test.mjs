@@ -1,15 +1,9 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import ts from "typescript";
 
 const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
 const styles = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
-const readingSource = await readFile(new URL("../app/reading-data.ts", import.meta.url), "utf8");
-const readingJavaScript = ts.transpileModule(readingSource, {
-  compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
-}).outputText;
-const readingData = await import(`data:text/javascript;base64,${Buffer.from(readingJavaScript).toString("base64")}`);
 
 function sourceBetween(startMarker, endMarker) {
   const start = page.indexOf(startMarker);
@@ -32,17 +26,6 @@ function assertEnglishElement(region, tagName, expression) {
   assert.match(match[0], /\blang="en"/, `{${expression}} must be marked as English`);
 }
 
-function listChromeIsGuarded(renderRead, marker) {
-  const markerIndex = renderRead.indexOf(marker);
-  assert.notEqual(markerIndex, -1, `missing reading marker: ${marker}`);
-  const nearbyPrefix = renderRead.slice(Math.max(0, markerIndex - 1_500), markerIndex);
-  if (/!activeReading\s*(?:&&|\?)/.test(nearbyPrefix)) return true;
-
-  const positiveBranch = renderRead.lastIndexOf("activeReading ?", markerIndex);
-  const detail = renderRead.indexOf('className="reading-detail"', positiveBranch);
-  return positiveBranch >= 0 && detail > positiveBranch && detail < markerIndex;
-}
-
 test("revealed speaking answers are announced and receive focus", () => {
   const sentenceCards = sourceBetween("const renderSentenceCards", "const renderPatternSetup");
   const patternCards = sourceBetween("const renderPatternCards", "const renderPatternResult");
@@ -58,35 +41,6 @@ test("revealed speaking answers are announced and receive focus", () => {
 
   assert.match(page, /sentenceAnswerRef\.current\?\.focus\(\{ preventScroll: true \}\)/);
   assert.match(page, /patternAnswerRef\.current\?\.focus\(\{ preventScroll: true \}\)/);
-});
-
-test("every reading has one valid comprehension question and the detail view renders it", () => {
-  const { readings, readingQuestions } = readingData;
-  assert.equal(readings.length, 15);
-  assert.deepEqual(Object.keys(readingQuestions).sort(), readings.map((item) => item.id).sort());
-
-  for (const reading of readings) {
-    const question = readingQuestions[reading.id];
-    assert.equal(typeof question.question, "string");
-    assert.ok(question.question.trim().length > 0, `${reading.id} needs a question`);
-    assert.equal(question.options.length, 3, `${reading.id} needs three choices`);
-    assert.ok(question.options.every((option) => typeof option === "string" && option.trim()), `${reading.id} has an empty choice`);
-    assert.ok(Number.isInteger(question.answer) && question.answer >= 0 && question.answer < question.options.length, `${reading.id} has an invalid answer`);
-    assert.ok(question.explanation.trim().length > 0, `${reading.id} needs answer feedback`);
-  }
-
-  const renderRead = sourceBetween("const renderRead", "const renderReview");
-  assert.match(renderRead, /activeReadingQuestion/);
-  assert.match(renderRead, /activeReadingQuestion\.options\.map/);
-  assert.match(renderRead, /setReadingAnswers/);
-  assert.match(renderRead, /selectedReadingAnswer/);
-  assert.match(renderRead, /阅读理解|理解检查/);
-  assert.match(renderRead, /aria-live="polite"/);
-  assert.match(renderRead, /selectedReadingAnswer === activeReadingQuestion\.answer \? "再答一次" : "重新作答"/);
-  assert.match(renderRead, /ref=\{readingFeedbackRef\} tabIndex=\{-1\}/);
-  assert.match(renderRead, /retryReadingQuestion\(activeReading\.id, selectedReadingAnswer\)/);
-  assert.match(page, /readingQuestionOptionsRef\.current\?\.querySelectorAll<HTMLButtonElement>\("button"\)\[optionIndex\]\?\.focus/);
-  assert.match(styles, /\.reading-question-feedback button\{min-height:44px/);
 });
 
 test("review cards require recall before revealing answers or ratings", () => {
@@ -121,26 +75,12 @@ test("small-screen dialogs scroll and key actions meet contrast and focus requir
   assert.match(styles, /\.sheet-backdrop\{overflow-y:auto/);
   assert.match(styles, /outline:3px solid #0f6b55/);
   assert.match(styles, /\.primary-action\{background:var\(--green-dark\)/);
-  assert.match(styles, /\.reading-complete-action\.completed\{border-color:#397c66;background:#397c66/);
-});
-
-test("an open article omits library-only introduction, progress and level controls", () => {
-  const renderRead = sourceBetween("const renderRead", "const renderReview");
-  for (const marker of ['className="page-intro"', 'className="reading-overview"', 'className="level-switch"']) {
-    assert.ok(listChromeIsGuarded(renderRead, marker), `${marker} must stay in the reading-library branch`);
-  }
-  assert.match(renderRead, /className="reading-detail"/);
-  assert.match(renderRead, /className="back-line"[^>]*>[\s\S]{0,120}?返回/);
-  assert.match(renderRead, /className="back-line" onClick=\{returnToReadings\}/);
 });
 
 test("all speech controls expose an unavailable-browser message", () => {
-  const shortSpeech = sourceBetween("const playSpeech", "const controlReadingSpeech");
+  const shortSpeech = sourceBetween("const playSpeech", "const canReloadForUpdate");
   assert.match(shortSpeech, /if \(!speak\(text, rate\)\)/);
   assert.match(shortSpeech, /setSpeechNotice\("[^"\n]+"\)/);
-
-  const readingSpeech = sourceBetween("const controlReadingSpeech", "const exportLearningBackup");
-  assert.match(readingSpeech, /if \(!isSpeechSupported\(\)\) \{[\s\S]*?setSpeechNotice\("[^"\n]+"\);[\s\S]*?return;/);
 
   const directSpeechCalls = [...page.matchAll(/\bspeak\(/g)];
   assert.equal(directSpeechCalls.length, 1, "UI speech buttons must use the feedback-aware playSpeech helper");
@@ -165,14 +105,11 @@ test("English content in mixed-language lists carries an explicit language tag",
   const sentenceSetup = sourceBetween("const renderSentenceSetup", "const renderSentenceCards");
   const patternSetup = sourceBetween("const renderPatternSetup", "const renderPatternCards");
   const learnSetup = sourceBetween("const renderLearnSetup", "const renderCards");
-  const renderRead = sourceBetween("const renderRead", "const renderReview");
   const review = sourceBetween("const renderReview", "const renderProgress");
 
   assertEnglishElement(sentenceSetup, "b", "item.text");
   assertEnglishElement(patternSetup, "b", "pattern.template");
   assertEnglishElement(learnSetup, "b", "word.word");
-  assertEnglishElement(renderRead, "b", "lastReading.title");
-  assertEnglishElement(renderRead, "h2", "item.title");
   assertEnglishElement(review, "h2", "reviewWord.word");
 });
 

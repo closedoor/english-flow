@@ -1,16 +1,11 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import ts from "typescript";
+import { backupApi as backupModule } from "./learning-modules.mjs";
 
 const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
 const styles = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
-const backupSource = await readFile(new URL("../app/backup-data.ts", import.meta.url), "utf8");
 const sentenceData = await readFile(new URL("../app/sentence-data.ts", import.meta.url), "utf8");
-const backupJavaScript = ts.transpileModule(backupSource, {
-  compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
-}).outputText;
-const backupModule = await import(`data:text/javascript;base64,${Buffer.from(backupJavaScript).toString("base64")}`);
 
 const storageBlock = page.split("const STORAGE =", 2)[1].split("} as const;", 1)[0];
 const storageKeys = [...storageBlock.matchAll(/:\s*"(wordflow-[^"]+)"/g)].map((match) => match[1]);

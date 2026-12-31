@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile, stat } from "node:fs/promises";
+import { readFile, readdir, stat } from "node:fs/promises";
 import test from "node:test";
 
 test("manifest is installable on a phone", async () => {
@@ -106,13 +106,15 @@ test("large NGSL data is split from the initial page module", async () => {
   assert.match(page, /联网后会自动继续载入/);
 });
 
-test("graded readings load only when the reading module is opened", async () => {
+test("the article archive stays out of the published client and offline shell", async () => {
   const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
   const data = await readFile(new URL("../app/data.ts", import.meta.url), "utf8");
   const readings = await readFile(new URL("../app/reading-data.ts", import.meta.url), "utf8");
-  assert.match(page, /import\("\.\/reading-data"\)/);
-  assert.doesNotMatch(page, /import \{[^\n]*readings[^\n]*\} from/);
+  assert.doesNotMatch(page, /["']\.\/reading-data["']/);
   assert.doesNotMatch(data, /export const readings/);
   assert.match(readings, /export const readings/);
-  assert.match(page, /阅读内容暂时没有加载成功/);
+  assert.doesNotMatch(page, /阅读内容暂时没有加载成功/);
+  const assets = await readdir(new URL("../dist/client/assets/", import.meta.url));
+  assert.ok(assets.some((asset) => asset.endsWith(".js")));
+  assert.deepEqual(assets.filter((asset) => /^reading-data[-.]/.test(asset)), []);
 });

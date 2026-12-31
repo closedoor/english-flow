@@ -8,10 +8,11 @@ import { scenes, type SceneId, type WordItem } from "./data";
 import { createLearningStorageCoordinator, type LearningStorageCoordinator } from "./storage-coordination";
 import { corePatterns, patternCategories, type PatternCategory } from "./pattern-data";
 import { BACKUP_MAX_BYTES, createLearningBackup, isBackupContentCompatible, isLearningBackup, readLearningStorage, restoreLearningBackupData, type LearningBackup } from "./backup-data";
-import { getSpeechPlaybackState, isSpeechSupported, SPEECH_ERROR_EVENT, SPEECH_PLAYBACK_EVENT, speak, startBilingualSentenceSpeech, startRepeatedSpeech, startSegmentedSpeech, stopSpeech, toggleSegmentedSpeech, type SpeechPlaybackState } from "./speech-playback";
-import { acceptSessionRating, blankAnswerInSentence, hasUnfinishedRatings, missedQuizWords, newestSnapshot, nextReviewStage, nextScheduledReview, normalizeQuizAnswer, restoredCardIndex, reviewIntervalDays, scheduleMasteredWord, selectContinuousSession, takeRotatedSpread } from "./session-utils";
+import { CURATED_SENTENCE_TOTAL, TOTAL_SENTENCE_COUNT, isSentenceBand, isSentenceIdInBand, isValidSentenceId, sentenceBandCapacity, type SentenceBand } from "./sentence-ranges";
+import { getSpeechPlaybackState, SPEECH_ERROR_EVENT, SPEECH_PLAYBACK_EVENT, speak, startBilingualSentenceSpeech, startRepeatedSpeech, stopSpeech, type SpeechPlaybackState } from "./speech-playback";
+import { acceptSessionRating, blankAnswerInSentence, hasUnfinishedRatings, missedQuizWords, newestSnapshot, nextReviewStage, nextScheduledReview, nextUnratedIndex, normalizeQuizAnswer, restoredCardIndex, reviewIntervalDays, scheduleMasteredWord, selectContinuousSession, takeRotatedSpread } from "./session-utils";
 
-type Tab = "home" | "learn" | "sentences" | "read" | "review" | "progress";
+type Tab = "home" | "learn" | "sentences" | "review" | "progress";
 type LearnStage = "setup" | "cards" | "quiz" | "result";
 type LearnMode = "free" | "test";
 type LearnPath = "frequency" | SceneId;
@@ -27,19 +28,13 @@ type DiscardRequest = {
   sentenceStart?: { reviewOnly: boolean; singleSentence?: SentenceItem };
   patternStart?: { reviewOnly: boolean };
 };
-type SentenceBand = "short" | "medium" | "long";
-type SentenceCategory = "all" | "airport" | "hotel" | "cafe" | "restaurant" | "daily" | "travel" | "help" | "shopping";
-type SentenceStage = "setup" | "cards" | "result";
+type SentenceCategory = "all" | SceneId;
+type PracticeStage = "setup" | "cards" | "result";
 type SentenceLearningMode = "bilingual" | "speak";
 type SentenceSection = "library" | "patterns";
-type SentenceRating = "known" | "difficult";
 type SentencePreferences = { band: SentenceBand; category: SentenceCategory; count: 10 | 20; mode: SentenceLearningMode };
-type PatternStage = "setup" | "cards" | "result";
-type PatternRating = "known" | "difficult";
 type PracticeRotation = { word: number; sentence: number; pattern: number };
 type WordData = Awaited<ReturnType<typeof import("./word-data")["loadWordData"]>>;
-type ReadingItem = import("./reading-data").ReadingItem;
-type ReadingQuestion = import("./reading-data").ReadingQuestion;
 type ReadingLast = { id: string; updatedAt: number };
 type SentenceItem = import("./sentence-data").SentenceItem;
 type SentenceSessionSnapshot = {
@@ -54,7 +49,7 @@ type SentenceSessionSnapshot = {
   mode: SentenceLearningMode;
   sentenceIds: number[];
   index: number;
-  ratings: Record<number, SentenceRating>;
+  ratings: Record<number, CardRating>;
 };
 type PatternSessionSnapshot = {
   version: 1;
@@ -63,7 +58,7 @@ type PatternSessionSnapshot = {
   patternIds: string[];
   index: number;
   drillIndex: number;
-  ratings: Record<string, PatternRating>;
+  ratings: Record<string, CardRating>;
 };
 type ActiveSessionSnapshot = {
   version: 1;
@@ -83,7 +78,7 @@ type ActiveSessionSnapshot = {
 };
 type BackupNotice = { kind: "success" | "error"; message: string };
 type BrowserOrigin = { id: number; scrollY: number; listScrollTop: number };
-type SpeechTarget = "word" | "example" | "word-slow" | "sentence" | "sentence-slow" | "review-word" | "review-example";
+type SpeechTarget = "word" | "word-slow" | "sentence" | "sentence-slow" | "review-word";
 
 const DAY = 86_400_000;
 const REVIEW_AGAIN_DELAY = 10 * 60_000;
@@ -111,10 +106,10 @@ const STORAGE = {
 type StorageKey = (typeof STORAGE)[keyof typeof STORAGE];
 const STORAGE_KEYS = Object.values(STORAGE);
 const BACKUP_OPTIONAL_KEYS: StorageKey[] = [STORAGE.readingCompleted, STORAGE.readingLast, STORAGE.practiceRotation, STORAGE.readingAnswers];
-const tabItems: { id: Tab; label: string; icon: string }[] = [
-  { id: "home", label: "首页", icon: "⌂" },
-  { id: "learn", label: "单词", icon: "◫" },
-  { id: "sentences", label: "句子", icon: "❝" },
+const tabItems: { id: Tab; label: string; icon: React.ReactNode }[] = [
+  { id: "home", label: "首页", icon: <svg className="ui-icon nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M4 10.5 12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5h-4.5v-5.5h-4v5.5H5.5A1.5 1.5 0 0 1 4 19v-8.5Z" /></svg> },
+  { id: "learn", label: "单词", icon: <svg className="ui-icon nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="4" width="16" height="16" rx="3.5" /><path d="M8.5 9.5h7M8.5 13.5h5" /></svg> },
+  { id: "sentences", label: "句子", icon: <svg className="ui-icon nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v7a2.5 2.5 0 0 1-2.5 2.5H11l-4 3.5V16H7.5A2.5 2.5 0 0 1 5 13.5v-7Z" /><path d="M9 9.5h6M9 12.5h4" /></svg> },
 ];
 let STUDY_WORD_IDS = new Set<number>();
 let STUDY_WORD_BY_ID = new Map<number, WordItem>();
@@ -122,21 +117,16 @@ const EMPTY_WORDS: WordItem[] = [];
 const EMPTY_SCENE_PACKS: Record<SceneId, WordItem[]> = { airport: [], hotel: [], cafe: [], restaurant: [], daily: [], travel: [], help: [], shopping: [] };
 const EMPTY_NGSL_META = { version: "1.2", count: 2809, fallbackExamples: 0 } as const;
 const ACTIVE_SESSION_TTL = 30 * DAY;
+// The former reading tab has no route. Keep its IDs for v1 records and backups.
 const READING_TOTAL = 15;
 const READING_IDS = new Set(Array.from({ length: READING_TOTAL }, (_, index) => `r${index + 1}`));
-const READING_SPEECH_RATES = [
-  { value: 0.65, label: "慢速", detail: "0.65×" },
-  { value: 0.8, label: "标准", detail: "0.8×" },
-  { value: 1, label: "快速", detail: "1×" },
-] as const;
 const PATTERN_IDS = new Set(corePatterns.map((pattern) => pattern.id));
 const SENTENCE_PACK_BY_BAND: Record<SentenceBand, 1 | 2 | 3> = { short: 1, medium: 2, long: 3 };
 const STORAGE_ERROR_EVENT = "english-flow-storage-error";
 const OFFLINE_CACHE_ERROR_EVENT = "english-flow-offline-cache-error";
 const sentenceCategories: { id: SentenceCategory; label: string }[] = [
-  { id: "all", label: "全部" }, { id: "airport", label: "机场" }, { id: "hotel", label: "酒店" },
-  { id: "cafe", label: "咖啡店" }, { id: "restaurant", label: "餐厅" }, { id: "daily", label: "日常" },
-  { id: "travel", label: "出行" }, { id: "help", label: "救助" }, { id: "shopping", label: "购物" },
+  { id: "all", label: "全部" },
+  ...scenes.map(({ id, name }) => ({ id, label: name })),
 ];
 
 function cacheLoadedPageAssets() {
@@ -179,14 +169,6 @@ function preventRepeatedButtonActivation(event: { repeat: boolean; key: string; 
   if (event.repeat && (event.key === "Enter" || event.key === " ")) event.preventDefault();
 }
 
-function readingWordCount(text: string) {
-  return text.trim().split(/\s+/).filter(Boolean).length;
-}
-
-function readingMinutes(text: string) {
-  return Math.max(1, Math.ceil(readingWordCount(text) / 90));
-}
-
 function cleanStoredWordIds(value: unknown) {
   if (!Array.isArray(value)) return [];
   return [...new Set(value.filter((id): id is number => Number.isInteger(id) && STUDY_WORD_IDS.has(id)))];
@@ -209,15 +191,11 @@ function cleanReadingAnswers(value: unknown): Record<string, number> {
   return Object.fromEntries(Object.entries(value).filter(([id, answer]) => READING_IDS.has(id) && Number.isInteger(answer) && answer >= 0 && answer < 3));
 }
 
-function cleanSentenceIds(value: unknown) {
+function cleanSentenceIds(value: unknown, band?: SentenceBand) {
   if (!Array.isArray(value)) return [];
-  return [...new Set(value.filter((id): id is number => Number.isInteger(id) && (
-    (id >= 1 && id <= 3000) || (id >= 10001 && id <= 10115) || (id >= 11001 && id <= 11110) || (id >= 12001 && id <= 12075)
-  )))];
-}
-
-function isSentenceBand(value: unknown): value is SentenceBand {
-  return value === "short" || value === "medium" || value === "long";
+  const validIds = value.filter((id): id is number =>
+    band ? isSentenceIdInBand(id, band) : isValidSentenceId(id));
+  return [...new Set(validIds)];
 }
 
 function isSentenceCategory(value: unknown): value is SentenceCategory {
@@ -254,17 +232,13 @@ function cleanSentenceSession(value: unknown): SentenceSessionSnapshot | null {
   const rawCategory = item.category as unknown;
   const migratedCategory = rawCategory === "food" ? "restaurant" : (rawCategory === "social" || rawCategory === "work") ? "daily" : rawCategory;
   if (item.version !== 1 || !isRecent || !isSentenceBand(item.band) || !isSentenceCategory(migratedCategory) || (item.count !== 10 && item.count !== 20)) return null;
-  const [minimumId, maximumId] = item.band === "short" ? [1, 1000] : item.band === "medium" ? [1001, 2000] : [2001, 3000];
-  const [curatedMinId, curatedMaxId] = item.band === "short" ? [10001, 10115] : item.band === "medium" ? [11001, 11110] : [12001, 12075];
-  const bandCapacity = 1000 + (curatedMaxId - curatedMinId + 1);
-  const sentenceIds = cleanSentenceIds(item.sentenceIds)
-    .filter((id) => (id >= minimumId && id <= maximumId) || (id >= curatedMinId && id <= curatedMaxId))
-    .slice(0, item.continuous === true ? bandCapacity : item.count);
+  const limit = item.continuous === true ? sentenceBandCapacity(item.band) : item.count;
+  const sentenceIds = cleanSentenceIds(item.sentenceIds, item.band).slice(0, limit);
   if (!sentenceIds.length) return null;
   if (item.kind === "lookup" && (item.continuous === true || item.reviewOnly === true || sentenceIds.length !== 1)) return null;
   const allowedIds = new Set(sentenceIds);
   const rawRatings = item.ratings && typeof item.ratings === "object" && !Array.isArray(item.ratings) ? item.ratings : {};
-  const ratings = Object.fromEntries(Object.entries(rawRatings).filter(([rawId, rating]) => allowedIds.has(Number(rawId)) && (rating === "known" || rating === "difficult")).map(([rawId, rating]) => [Number(rawId), rating])) as Record<number, SentenceRating>;
+  const ratings = Object.fromEntries(Object.entries(rawRatings).filter(([rawId, rating]) => allowedIds.has(Number(rawId)) && (rating === "known" || rating === "difficult")).map(([rawId, rating]) => [Number(rawId), rating])) as Record<number, CardRating>;
   if (!hasUnfinishedRatings(sentenceIds, ratings)) return null;
   const index = restoredCardIndex(item.sentenceIds, item.index, sentenceIds);
   const mode: SentenceLearningMode = isSentenceLearningMode(item.mode) ? item.mode : "bilingual";
@@ -281,7 +255,7 @@ function cleanPatternSession(value: unknown): PatternSessionSnapshot | null {
   if (!patternIds.length) return null;
   const allowedIds = new Set(patternIds);
   const rawRatings = item.ratings && typeof item.ratings === "object" && !Array.isArray(item.ratings) ? item.ratings : {};
-  const ratings = Object.fromEntries(Object.entries(rawRatings).filter(([id, rating]) => allowedIds.has(id) && (rating === "known" || rating === "difficult"))) as Record<string, PatternRating>;
+  const ratings = Object.fromEntries(Object.entries(rawRatings).filter(([id, rating]) => allowedIds.has(id) && (rating === "known" || rating === "difficult"))) as Record<string, CardRating>;
   if (!hasUnfinishedRatings(patternIds, ratings)) return null;
   const index = restoredCardIndex(item.patternIds, item.index, patternIds);
   const drillIndex = Math.min(Math.max(Number.isInteger(item.drillIndex) ? Number(item.drillIndex) : 0, 0), 2);
@@ -458,27 +432,17 @@ export default function Home() {
   const [quizAnswer, setQuizAnswer] = useState("");
   const [quizFeedback, setQuizFeedback] = useState<"correct" | "wrong" | null>(null);
   const [quizResults, setQuizResults] = useState<boolean[]>([]);
-  const [readings, setReadings] = useState<ReadingItem[]>([]);
-  const [readingQuestions, setReadingQuestions] = useState<Record<string, ReadingQuestion>>({});
   const [readingAnswers, setReadingAnswers] = useState<Record<string, number>>({});
-  const [readingRetryId, setReadingRetryId] = useState<string | null>(null);
-  const [readingLoadError, setReadingLoadError] = useState(false);
-  const [readingLoadAttempt, setReadingLoadAttempt] = useState(0);
-  const [readingLevel, setReadingLevel] = useState<1 | 2 | 3>(1);
-  const [readingFilter, setReadingFilter] = useState<"all" | "unread" | "review">("all");
-  const [readingId, setReadingId] = useState<string | null>(null);
   const [readingCompleted, setReadingCompleted] = useState<string[]>([]);
   const [readingLast, setReadingLast] = useState<ReadingLast | null>(null);
-  const [readingSpeechState, setReadingSpeechState] = useState<SpeechPlaybackState>("idle");
+  const [speechPlaybackState, setSpeechPlaybackState] = useState<SpeechPlaybackState>("idle");
   const [activeSpeechTarget, setActiveSpeechTarget] = useState<SpeechTarget | null>(null);
-  const [readingSpeechRate, setReadingSpeechRate] = useState<(typeof READING_SPEECH_RATES)[number]["value"]>(0.8);
-  const [showTranslation, setShowTranslation] = useState(false);
   const [sentenceBand, setSentenceBand] = useState<SentenceBand>("short");
   const [sentenceCategory, setSentenceCategory] = useState<SentenceCategory>("all");
   const [sentenceCount, setSentenceCount] = useState<10 | 20>(10);
   const [sentenceMode, setSentenceMode] = useState<SentenceLearningMode>("bilingual");
   const [sentenceSection, setSentenceSection] = useState<SentenceSection>("library");
-  const [sentenceStage, setSentenceStage] = useState<SentenceStage>("setup");
+  const [sentenceStage, setSentenceStage] = useState<PracticeStage>("setup");
   const [sentenceContinuous, setSentenceContinuous] = useState(false);
   const [sentenceSessionReview, setSentenceSessionReview] = useState(false);
   const [sentenceSessionKind, setSentenceSessionKind] = useState<SentenceSessionSnapshot["kind"]>(undefined);
@@ -493,7 +457,7 @@ export default function Home() {
   const [patternRangeOpen, setPatternRangeOpen] = useState(false);
   const [sentenceIndex, setSentenceIndex] = useState(0);
   const [sentenceSessionIds, setSentenceSessionIds] = useState<number[]>([]);
-  const [sentenceRatings, setSentenceRatings] = useState<Record<number, SentenceRating>>({});
+  const [sentenceRatings, setSentenceRatings] = useState<Record<number, CardRating>>({});
   const [sentenceTranslationOpen, setSentenceTranslationOpen] = useState(false);
   const autoSentenceExamples = true;
   const sentenceExampleStartedRef = useRef<string | null>(null);
@@ -506,12 +470,12 @@ export default function Home() {
   const [sentenceLoadAttempt, setSentenceLoadAttempt] = useState(0);
   const [sentenceResultLimit, setSentenceResultLimit] = useState(30);
   const [patternCategory, setPatternCategory] = useState<"all" | PatternCategory>("all");
-  const [patternStage, setPatternStage] = useState<PatternStage>("setup");
+  const [patternStage, setPatternStage] = useState<PracticeStage>("setup");
   const [patternSessionIds, setPatternSessionIds] = useState<string[]>([]);
   const [patternIndex, setPatternIndex] = useState(0);
   const [patternDrillIndex, setPatternDrillIndex] = useState(0);
   const [patternAnswerOpen, setPatternAnswerOpen] = useState(false);
-  const [patternRatings, setPatternRatings] = useState<Record<string, PatternRating>>({});
+  const [patternRatings, setPatternRatings] = useState<Record<string, CardRating>>({});
   const [patternMastered, setPatternMastered] = useState<string[]>([]);
   const [patternDifficult, setPatternDifficult] = useState<string[]>([]);
   const [reviewView, setReviewView] = useState<"due" | "wordbook">("due");
@@ -567,15 +531,6 @@ export default function Home() {
   const sentenceAnswerRef = useRef<HTMLDivElement | null>(null);
   const presentedSentenceAnswerRef = useRef<HTMLDivElement | null>(null);
   const patternAnswerRef = useRef<HTMLDivElement | null>(null);
-  const readingFeedbackRef = useRef<HTMLDivElement | null>(null);
-  const readingQuestionOptionsRef = useRef<HTMLDivElement | null>(null);
-  const readingHeadingRef = useRef<HTMLHeadingElement | null>(null);
-  const readingListRef = useRef<HTMLDivElement | null>(null);
-  const readingReturnIdRef = useRef<string | null>(null);
-  const readingPositionRef = useRef(new Map<string, number>());
-  const readingPositionReadyRef = useRef(false);
-  const [readingNavigation, setReadingNavigation] = useState(0);
-  const readingFeedbackStateRef = useRef<{ id: string | null; answer: number | undefined }>({ id: null, answer: undefined });
   const reviewAnswerRef = useRef<HTMLDivElement | null>(null);
   const reviewHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const wordHeadingRef = useRef<HTMLHeadingElement | null>(null);
@@ -713,7 +668,7 @@ export default function Home() {
   useEffect(() => {
     const handleSpeechPlayback = (event: Event) => {
       const nextState = (event as CustomEvent<SpeechPlaybackState>).detail ?? "idle";
-      setReadingSpeechState(nextState);
+      setSpeechPlaybackState(nextState);
       if (nextState === "idle") setActiveSpeechTarget(null);
     };
     const handleSpeechError = (event: Event) => {
@@ -727,21 +682,6 @@ export default function Home() {
       window.removeEventListener(SPEECH_ERROR_EVENT, handleSpeechError);
     };
   }, []);
-
-  useEffect(() => {
-    readingPositionRef.current.clear();
-    readingPositionReadyRef.current = false;
-  }, [readingNavigation]);
-
-  useEffect(() => {
-    if (tab !== "read" || !readingId) return;
-    const rememberPosition = () => {
-      if (!readingPositionReadyRef.current) return;
-      readingPositionRef.current.set(readingId, window.scrollY);
-    };
-    window.addEventListener("scroll", rememberPosition, { passive: true });
-    return () => window.removeEventListener("scroll", rememberPosition);
-  }, [readingId, tab]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -771,10 +711,6 @@ export default function Home() {
         setWordDataLoadError(false);
         setWordDataLoadAttempt((value) => value + 1);
       }
-      if (readingLoadError) {
-        setReadingLoadError(false);
-        setReadingLoadAttempt((value) => value + 1);
-      }
       if (sentenceLoadError) {
         setSentenceLoadError(false);
         setSentenceLoadAttempt((value) => value + 1);
@@ -789,7 +725,7 @@ export default function Home() {
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
     };
-  }, [readingLoadError, sentenceLoadError, wordDataLoadError]);
+  }, [sentenceLoadError, wordDataLoadError]);
 
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return;
@@ -813,20 +749,6 @@ export default function Home() {
     });
     return () => { active = false; };
   }, [wordDataLoadAttempt]);
-
-  useEffect(() => {
-    if (tab !== "read" || readings.length) return;
-    let active = true;
-    import("./reading-data").then(({ readings: loadedReadings, readingQuestions: loadedQuestions }) => {
-      if (!active) return;
-      setReadings(loadedReadings);
-      setReadingQuestions(loadedQuestions);
-      setReadingLoadError(false);
-    }).catch(() => {
-      if (active) setReadingLoadError(true);
-    });
-    return () => { active = false; };
-  }, [readingLoadAttempt, readings.length, tab]);
 
   useEffect(() => {
     if (!wordData || !STUDY_WORD_IDS.size) return;
@@ -1260,9 +1182,6 @@ export default function Home() {
 
   useEffect(() => {
     if (!hydrated) return;
-    // A shorter new article can clamp scroll before this frame. Do not save
-    // that layout movement as the learner's position in the new article.
-    readingPositionReadyRef.current = false;
     const returningWord = tab === "learn" && learnStage === "setup" && wordBrowserReturnRef.current;
     const returningSentence = tab === "sentences" && sentenceSection === "library" && sentenceStage === "setup" && Boolean(sentenceBrowserOriginRef.current);
     const browser = returningWord ? wordBrowserRef.current : returningSentence ? sentenceBrowserRef.current : null;
@@ -1306,15 +1225,12 @@ export default function Home() {
           const previousSentence = sentenceBrowserRef.current?.querySelector<HTMLButtonElement>(`button[data-sentence-id="${origin.id}"]`);
           (previousSentence ?? sentenceBrowserRef.current)?.focus({ preventScroll: true });
         }
-      } else if (tab === "read" && readingId && readingPositionRef.current.has(readingId)) {
-        window.scrollTo({ top: readingPositionRef.current.get(readingId) ?? 0, left: 0, behavior: "auto" });
       } else {
         window.scrollTo({ top: 0, left: 0, behavior: "auto" });
       }
-      readingPositionReadyRef.current = tab === "read" && Boolean(readingId);
     });
     return () => { window.cancelAnimationFrame(frame); removeInteractionListeners(); };
-  }, [hydrated, index, learnStage, patternDrillIndex, patternIndex, patternStage, quizIndex, readingId, readingLevel, readingNavigation, reviewIndex, reviewView, sentenceIndex, sentenceSection, sentenceStage, tab]);
+  }, [hydrated, index, learnStage, patternDrillIndex, patternIndex, patternStage, quizIndex, reviewIndex, reviewView, sentenceIndex, sentenceSection, sentenceStage, tab]);
 
   useEffect(() => {
     if (hasOpenDialog || tab !== "learn" || learnStage !== "quiz") return;
@@ -1392,40 +1308,24 @@ export default function Home() {
   const currentCardRating = current ? cardRatings[current.id] : undefined;
   const ratedCardCount = Object.keys(cardRatings).length;
   const quizWord = sessionWords[quizIndex] ?? words[0];
-  const completedReadingSet = useMemo(() => new Set(readingCompleted), [readingCompleted]);
-  const activeReading = readings.find((item) => item.id === readingId) ?? null;
-  const lastReading = readings.find((item) => item.id === readingLast?.id) ?? null;
-  const activeReadingQuestion = activeReading ? readingQuestions[activeReading.id] ?? null : null;
-  const selectedReadingAnswer = activeReading && readingRetryId !== activeReading.id ? readingAnswers[activeReading.id] : undefined;
-  const readingsAtLevel = readings.filter((item) => item.level === readingLevel);
-  const readingNeedsReview = (item: ReadingItem) => readingAnswers[item.id] !== undefined && Boolean(readingQuestions[item.id]) && readingAnswers[item.id] !== readingQuestions[item.id].answer;
-  const visibleReadings = (readingFilter === "review" ? readings : readingsAtLevel).filter((item) => readingFilter === "unread" ? !completedReadingSet.has(item.id) : readingFilter === "review" ? readingNeedsReview(item) : true);
-  const nextReading = useMemo(() => {
-    if (!activeReading) return null;
-    const currentIndex = readings.findIndex((item) => item.id === activeReading.id);
-    const candidates = [...readings.slice(currentIndex + 1), ...readings.slice(0, currentIndex)]
-      .filter((item) => !completedReadingSet.has(item.id));
-    return candidates.find((item) => item.level === activeReading.level) ?? candidates[0] ?? null;
-  }, [activeReading, completedReadingSet, readings]);
-  const readingCompletionPercent = Math.round(readingCompleted.length / READING_TOTAL * 100);
+  const sentenceSavedSet = useMemo(() => new Set(sentenceSaved), [sentenceSaved]);
+  const sentenceDifficultSet = useMemo(() => new Set(sentenceDifficult), [sentenceDifficult]);
   const filteredSentences = useMemo(() => {
     const search = normalized(sentenceSearch);
-    const savedIds = sentenceSavedOnly ? new Set(sentenceSaved) : null;
-    const difficultIds = sentenceReviewOnly ? new Set(sentenceDifficult) : null;
-    const source = search || sentenceSavedOnly || sentenceReviewOnly
+    const fullLibrary = Boolean(search) || sentenceSavedOnly || sentenceReviewOnly;
+    const source = fullLibrary
       ? ([1, 2, 3] as const).flatMap((pack) => sentencePacks[pack] ?? [])
       : sentencePacks[SENTENCE_PACK_BY_BAND[sentenceBand]] ?? [];
     return source.filter((item) => {
-      if (!search && !sentenceSavedOnly && !sentenceReviewOnly && item.length !== sentenceBand) return false;
-      if (savedIds && !savedIds.has(item.id)) return false;
-      if (difficultIds && !difficultIds.has(item.id)) return false;
-      if (!search && !sentenceSavedOnly && !sentenceReviewOnly && sentenceCategory !== "all" && item.category !== sentenceCategory) return false;
+      if (sentenceSavedOnly && !sentenceSavedSet.has(item.id)) return false;
+      if (sentenceReviewOnly && !sentenceDifficultSet.has(item.id)) return false;
+      if (!fullLibrary) {
+        return item.length === sentenceBand && (sentenceCategory === "all" || item.category === sentenceCategory);
+      }
       return !search || normalized(`${item.text} ${item.translation}`).includes(search);
     });
-  }, [sentenceBand, sentenceCategory, sentenceDifficult, sentencePacks, sentenceReviewOnly, sentenceSaved, sentenceSavedOnly, sentenceSearch]);
+  }, [sentenceBand, sentenceCategory, sentenceDifficultSet, sentencePacks, sentenceReviewOnly, sentenceSavedSet, sentenceSavedOnly, sentenceSearch]);
   const sentenceItemById = useMemo(() => new Map(([1, 2, 3] as const).flatMap((pack) => sentencePacks[pack] ?? []).map((item) => [item.id, item])), [sentencePacks]);
-  const sentenceSavedSet = useMemo(() => new Set(sentenceSaved), [sentenceSaved]);
-  const sentenceDifficultSet = useMemo(() => new Set(sentenceDifficult), [sentenceDifficult]);
   const sentenceSelectionStats = useMemo(() => {
     const currentPack = sentencePacks[SENTENCE_PACK_BY_BAND[sentenceBand]] ?? [];
     let availableCount = 0;
@@ -1495,19 +1395,15 @@ export default function Home() {
             ? `句型 ${safePatternIndex + 1}，替换练习 ${patternDrillIndex + 1}`
             : tab === "sentences" && ((sentenceSection === "library" && sentenceStage === "result") || (sentenceSection === "patterns" && patternStage === "result"))
               ? "句子学习结果"
-              : tab === "read" && activeReading
-                ? `阅读，${activeReading.title}`
-                : tab === "review"
-                  ? "复习中心"
-                  : tab === "progress"
-                    ? "记录与设置"
-                    : tab === "sentences"
-                      ? "句子练习"
-                      : tab === "read"
-                        ? "分级阅读"
-                        : tab === "learn"
-                          ? "单词学习设置"
-                          : "首页";
+              : tab === "review"
+                ? "复习中心"
+                : tab === "progress"
+                  ? "记录与设置"
+                  : tab === "sentences"
+                    ? "句子练习"
+                    : tab === "learn"
+                      ? "单词学习设置"
+                      : "首页";
 
   useEffect(() => {
     if (!hydrated || tab !== "review" || hasOpenDialog) return;
@@ -1563,7 +1459,7 @@ export default function Home() {
     if (document.hidden || navigator.userActivation?.hasBeenActive === false) return;
     if (automatic) startRepeatedSpeech(current.example, 3);
     else if (automaticSentence) startBilingualSentenceSpeech(currentSentence.text, currentSentence.translation);
-  }, [autoWordExamples, autoSentenceExamples, current?.id, current?.example, currentPattern?.id, currentReviewWordId, currentSentence, hasOpenDialog, hydrated, learnStage, patternDrillIndex, patternStage, quizWord?.id, readingId, reviewView, sentenceMode, sentenceSection, sentenceStage, sessionPath, tab, wordSessionKind, current]);
+  }, [autoWordExamples, autoSentenceExamples, current?.id, current?.example, currentPattern?.id, currentReviewWordId, currentSentence, hasOpenDialog, hydrated, learnStage, patternDrillIndex, patternStage, quizWord?.id, reviewView, sentenceMode, sentenceSection, sentenceStage, sessionPath, tab, wordSessionKind, current]);
 
   useEffect(() => {
     window.addEventListener("pagehide", stopSpeech);
@@ -1573,32 +1469,6 @@ export default function Home() {
     };
   }, []);
 
-  useEffect(() => {
-    if (!hydrated || hasOpenDialog || tab !== "read") return;
-    const frame = window.requestAnimationFrame(() => {
-      if (activeReading) readingHeadingRef.current?.focus({ preventScroll: true });
-      else if (readingReturnIdRef.current) {
-        const previous = readingListRef.current?.querySelector<HTMLButtonElement>(`button[data-reading-id="${readingReturnIdRef.current}"]`);
-        readingReturnIdRef.current = null;
-        const target = previous ?? readingListRef.current;
-        target?.scrollIntoView({ block: "nearest", behavior: "auto" });
-        target?.focus({ preventScroll: true });
-      }
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [activeReading, hasOpenDialog, hydrated, tab]);
-
-  useEffect(() => {
-    const previous = readingFeedbackStateRef.current;
-    readingFeedbackStateRef.current = { id: activeReading?.id ?? null, answer: selectedReadingAnswer };
-    if (hasOpenDialog || tab !== "read" || selectedReadingAnswer === undefined || previous.id !== activeReading?.id || previous.answer === selectedReadingAnswer) return;
-    const frame = window.requestAnimationFrame(() => readingFeedbackRef.current?.focus({ preventScroll: true }));
-    return () => window.cancelAnimationFrame(frame);
-  }, [activeReading?.id, hasOpenDialog, selectedReadingAnswer, tab]);
-
-  const saveMastered = (update: number[] | ((current: number[]) => number[])) => { setMastered((current) => typeof update === "function" ? update(current) : update); };
-  const saveDifficult = (update: number[] | ((current: number[]) => number[])) => { setDifficult((current) => typeof update === "function" ? update(current) : update); };
-  const saveSchedule = (update: Record<number, ScheduleEntry> | ((current: Record<number, ScheduleEntry>) => Record<number, ScheduleEntry>)) => { setSchedule((current) => typeof update === "function" ? update(current) : update); };
   const saveSessionPreferences = (patch: Partial<SessionPreferences>) => {
     setPreferences((current) => ({ ...current, ...patch }));
   };
@@ -1744,45 +1614,13 @@ export default function Home() {
     activeSessionResumeSnapshotRef.current = null;
     setPausedWordSession(null);
     removeStoredValue(STORAGE.activeSession);
-    if (pendingWordStart) startSession(pendingWordStart.path, undefined, undefined, true);
+    if (pendingWordStart) startSession(pendingWordStart.path, true);
     else finishOpeningLearningSetup(nextPath);
   };
 
   const noteStudyDay = () => {
     const today = localDateKey(new Date());
     setStudyDays((current) => current.includes(today) ? current : [...current, today].sort());
-  };
-
-  const openReading = (reading: ReadingItem) => {
-    stopSpeech();
-    setReadingNavigation((visit) => visit + 1);
-    setReadingId(reading.id);
-    setReadingLevel(reading.level);
-    setShowTranslation(false);
-    setReadingRetryId(null);
-    // Reading recency intentionally uses the wall clock after a user action.
-    // eslint-disable-next-line react-hooks/purity
-    setReadingLast({ id: reading.id, updatedAt: Date.now() });
-  };
-
-  const returnToReadings = () => {
-    stopSpeech();
-    readingReturnIdRef.current = activeReading?.id ?? null;
-    setReadingId(null);
-  };
-
-  const toggleReadingCompleted = (reading: ReadingItem) => {
-    setReadingCompleted((current) => current.includes(reading.id) ? current.filter((id) => id !== reading.id) : [...current, reading.id]);
-    // Reading recency intentionally uses the wall clock after a user action.
-    setReadingLast({ id: reading.id, updatedAt: Date.now() });
-    if (!readingCompleted.includes(reading.id)) noteStudyDay();
-  };
-
-  const retryReadingQuestion = (readingId: string, optionIndex: number) => {
-    setReadingRetryId(readingId);
-    window.requestAnimationFrame(() => {
-      readingQuestionOptionsRef.current?.querySelectorAll<HTMLButtonElement>("button")[optionIndex]?.focus({ preventScroll: true });
-    });
   };
 
   const hasCardSelection = (card: HTMLElement) => {
@@ -1829,19 +1667,6 @@ export default function Home() {
       return;
     }
     setActiveSpeechTarget(getSpeechPlaybackState() === "idle" ? null : (target ?? null));
-  };
-
-  const controlReadingSpeech = (reading: ReadingItem) => {
-    setSpeechNotice(null);
-    if (!isSpeechSupported()) {
-      setSpeechNotice("当前浏览器无法使用系统英文语音，请使用最新版 Safari、Chrome 或 Edge。");
-      return;
-    }
-    if (readingSpeechState === "idle") {
-      if (!startSegmentedSpeech(reading.text, readingSpeechRate, noteStudyDay)) setSpeechNotice("这篇文章暂时无法朗读，请稍后重试。");
-    } else {
-      toggleSegmentedSpeech();
-    }
   };
 
   const canReloadForUpdate = () => {
@@ -1958,7 +1783,7 @@ export default function Home() {
       if (!isLearningBackup(value, STORAGE_KEYS, BACKUP_OPTIONAL_KEYS)) throw new Error("Invalid backup");
       if (!isBackupContentCompatible(value, {
         word: (id) => STUDY_WORD_IDS.has(id),
-        sentence: (id) => (id >= 1 && id <= 3000) || (id >= 10001 && id <= 10115) || (id >= 11001 && id <= 11110) || (id >= 12001 && id <= 12075),
+        sentence: isValidSentenceId,
         pattern: (id) => PATTERN_IDS.has(id),
         reading: (id) => READING_IDS.has(id),
       })) {
@@ -2058,13 +1883,8 @@ export default function Home() {
     activeSessionResumeSnapshotRef.current = null;
     setPausedWordSession(null);
     setReadingAnswers({});
-    setReadingRetryId(null);
-    setReadingFilter("all");
     setReadingCompleted([]);
     setReadingLast(null);
-    setReadingId(null);
-    readingPositionRef.current.clear();
-    setShowTranslation(false);
     setSentenceSeen([]);
     setSentenceMastered([]);
     setSentenceDifficult([]);
@@ -2095,21 +1915,21 @@ export default function Home() {
   };
 
   const addDifficult = (id: number) => {
-    saveMastered((currentMastered) => currentMastered.filter((item) => item !== id));
-    saveDifficult((currentDifficult) => currentDifficult.includes(id) ? currentDifficult : [...currentDifficult, id]);
+    setMastered((currentMastered) => currentMastered.filter((item) => item !== id));
+    setDifficult((currentDifficult) => currentDifficult.includes(id) ? currentDifficult : [...currentDifficult, id]);
     // Review scheduling intentionally starts from the current wall clock.
     // eslint-disable-next-line react-hooks/purity
     const due = Date.now();
-    saveSchedule((currentSchedule) => ({ ...currentSchedule, [id]: { due, stage: 0 } }));
+    setSchedule((currentSchedule) => ({ ...currentSchedule, [id]: { due, stage: 0 } }));
   };
 
   const markMastered = (id: number) => {
-    saveMastered((currentMastered) => currentMastered.includes(id) ? currentMastered : [...currentMastered, id]);
-    saveDifficult((currentDifficult) => currentDifficult.filter((item) => item !== id));
+    setMastered((currentMastered) => currentMastered.includes(id) ? currentMastered : [...currentMastered, id]);
+    setDifficult((currentDifficult) => currentDifficult.filter((item) => item !== id));
     // Review scheduling intentionally starts from the current wall clock.
     // eslint-disable-next-line react-hooks/purity
     const now = Date.now();
-    saveSchedule((currentSchedule) => {
+    setSchedule((currentSchedule) => {
       const previous = currentSchedule[id];
       const next = scheduleMasteredWord(previous, now, DAY);
       return previous?.due === next.due && previous.stage === next.stage ? currentSchedule : { ...currentSchedule, [id]: next };
@@ -2147,15 +1967,11 @@ export default function Home() {
     setTab("learn");
   };
 
-  const startSession = (pathOverride?: LearnPath, modeOverride?: LearnMode, countOverride?: 10 | 20, forceNew = false) => {
+  const startSession = (selectedPath: LearnPath = path, forceNew = false) => {
     wordBrowserOriginRef.current = null;
     wordBrowserReturnRef.current = false;
-    const selectedPath = pathOverride ?? path;
-    const selectedMode = modeOverride ?? "free";
-    const selectedCount = countOverride ?? count;
-    const continuous = modeOverride === undefined && countOverride === undefined;
     const snapshot = newestSnapshot(cleanActiveSession(readJson<unknown>(STORAGE.activeSession, null)), activeSessionResumeSnapshotRef.current);
-    if (continuous && snapshot && !forceNew) {
+    if (snapshot && !forceNew) {
       if (snapshot.path === selectedPath && snapshot.mode === "free" && snapshot.kind !== "lookup") {
         resumeWordSession();
         return;
@@ -2165,27 +1981,19 @@ export default function Home() {
         return;
       }
     }
-    const currentMastered = new Set(mastered);
-    const currentDifficult = new Set(difficult);
+    // Legacy groups resume from their saved IDs. Only new courses use the full range.
     const pool = selectedPath === "frequency" ? words : scenePacks[selectedPath];
-    const unseen = pool.filter((item) => !currentMastered.has(item.id) && !currentDifficult.has(item.id));
-    const needsReview = pool.filter((item) => currentDifficult.has(item.id));
-    const completed = pool.filter((item) => currentMastered.has(item.id));
-    const selectionLimit = Math.min(selectedCount, pool.length);
-    const selectionRotation = practiceRotationRef.current.word;
-    practiceRotationRef.current = { ...practiceRotationRef.current, word: selectionRotation + 1 };
+    const selected = selectContinuousSession(
+      pool, new Set([...mastered, ...difficult, ...Object.keys(schedule).map(Number)]),
+      new Set(difficult), new Set(mastered),
+    );
+    practiceRotationRef.current = { ...practiceRotationRef.current, word: practiceRotationRef.current.word + 1 };
     writeJson(STORAGE.practiceRotation, practiceRotationRef.current);
-    const selected = continuous ? selectContinuousSession(pool, new Set([...mastered, ...difficult, ...Object.keys(schedule).map(Number)]), currentDifficult, currentMastered) : [unseen, needsReview, completed].reduce<WordItem[]>((items, group, groupIndex) => {
-      if (items.length >= selectionLimit) return items;
-      const remaining = selectionLimit - items.length;
-      const candidates = groupIndex === 0 ? group.slice(0, remaining) : takeRotatedSpread(group, remaining, selectionRotation + groupIndex);
-      return [...items, ...candidates];
-    }, []);
     playAutomaticWordExample(selected[0], selectedPath, "group");
-    saveSessionPreferences({ path: selectedPath, mode: selectedMode, count: selectedCount });
+    saveSessionPreferences({ path: selectedPath, mode: "free", count });
     setSessionPath(selectedPath);
-    setSessionMode(selectedMode);
-    setWordContinuous(continuous);
+    setSessionMode("free");
+    setWordContinuous(true);
     setWordSessionKind("group");
     setSessionWords(selected);
     setIndex(0);
@@ -2225,8 +2033,7 @@ export default function Home() {
     if (known) markMastered(current.id); else addDifficult(current.id);
     const nextRatings = { ...cardRatings, [current.id]: known ? "known" as const : "difficult" as const };
     setCardRatings(nextRatings);
-    const nextIndex = sessionWords.findIndex((word, wordIndex) => wordIndex > index && !nextRatings[word.id]);
-    const wrappedIndex = nextIndex >= 0 ? nextIndex : sessionWords.findIndex((word) => !nextRatings[word.id]);
+    const wrappedIndex = nextUnratedIndex(sessionWords, index, nextRatings);
     if (wrappedIndex >= 0) {
       playAutomaticWordExample(sessionWords[wrappedIndex]);
       setIndex(wrappedIndex);
@@ -2325,14 +2132,14 @@ export default function Home() {
     if (!reviewUndo) return;
     releaseReviewActionLock();
     const previous = reviewUndo;
-    saveSchedule((currentSchedule) => {
+    setSchedule((currentSchedule) => {
       const restored = { ...currentSchedule };
       if (previous.schedule) restored[previous.id] = previous.schedule;
       else delete restored[previous.id];
       return restored;
     });
-    saveMastered((items) => previous.mastered ? [...new Set([...items, previous.id])] : items.filter((id) => id !== previous.id));
-    saveDifficult((items) => previous.difficult ? [...new Set([...items, previous.id])] : items.filter((id) => id !== previous.id));
+    setMastered((items) => previous.mastered ? [...new Set([...items, previous.id])] : items.filter((id) => id !== previous.id));
+    setDifficult((items) => previous.difficult ? [...new Set([...items, previous.id])] : items.filter((id) => id !== previous.id));
     setReviewIndex(previous.index);
     setReviewRevealedWordId(previous.id);
     setReviewUndo(null);
@@ -2353,13 +2160,13 @@ export default function Home() {
     const now = Date.now();
     const due = rating === "again" ? now + REVIEW_AGAIN_DELAY : now + days * DAY;
     rememberReviewAction(item, safeIndex, `已标记“${{ again: "忘了", hard: "困难", good: "记得", easy: "简单" }[rating]}” · ${rating === "again" ? "10 分钟" : `${days} 天`}后复习`);
-    saveSchedule((currentSchedule) => ({ ...currentSchedule, [item.id]: { due, stage } }));
+    setSchedule((currentSchedule) => ({ ...currentSchedule, [item.id]: { due, stage } }));
     if (rating === "good" || rating === "easy") {
-      saveMastered((currentMastered) => currentMastered.includes(item.id) ? currentMastered : [...currentMastered, item.id]);
-      saveDifficult((currentDifficult) => currentDifficult.filter((id) => id !== item.id));
+      setMastered((currentMastered) => currentMastered.includes(item.id) ? currentMastered : [...currentMastered, item.id]);
+      setDifficult((currentDifficult) => currentDifficult.filter((id) => id !== item.id));
     } else {
-      saveMastered((currentMastered) => currentMastered.filter((id) => id !== item.id));
-      saveDifficult((currentDifficult) => currentDifficult.includes(item.id) ? currentDifficult : [...currentDifficult, item.id]);
+      setMastered((currentMastered) => currentMastered.filter((id) => id !== item.id));
+      setDifficult((currentDifficult) => currentDifficult.includes(item.id) ? currentDifficult : [...currentDifficult, item.id]);
     }
     setReviewIndex(0);
     setReviewRevealedWordId(null);
@@ -2499,8 +2306,7 @@ export default function Home() {
     }
     const nextRatings = { ...sentenceRatings, [currentSentence.id]: known ? "known" as const : "difficult" as const };
     setSentenceRatings(nextRatings);
-    const nextIndex = sentenceSessionItems.findIndex((item, itemIndex) => itemIndex > safeSentenceIndex && !nextRatings[item.id]);
-    const wrappedIndex = nextIndex >= 0 ? nextIndex : sentenceSessionItems.findIndex((item) => !nextRatings[item.id]);
+    const wrappedIndex = nextUnratedIndex(sentenceSessionItems, safeSentenceIndex, nextRatings);
     if (wrappedIndex >= 0) {
       playAutomaticSentenceExample(sentenceSessionItems[wrappedIndex]);
       setSentenceIndex(wrappedIndex);
@@ -2606,8 +2412,7 @@ export default function Home() {
     }
     const nextRatings = { ...patternRatings, [currentPattern.id]: known ? "known" as const : "difficult" as const };
     setPatternRatings(nextRatings);
-    const nextIndex = patternSessionItems.findIndex((pattern, itemIndex) => itemIndex > safePatternIndex && !nextRatings[pattern.id]);
-    const wrappedIndex = nextIndex >= 0 ? nextIndex : patternSessionItems.findIndex((pattern) => !nextRatings[pattern.id]);
+    const wrappedIndex = nextUnratedIndex(patternSessionItems, safePatternIndex, nextRatings);
     if (wrappedIndex >= 0) {
       setPatternIndex(wrappedIndex);
       setPatternDrillIndex(0);
@@ -2673,7 +2478,7 @@ export default function Home() {
         {(hasSentenceKeyword || sentenceSavedOnly || sentenceReviewOnly) && <div className="sentence-result-list">{sentencePacksIncomplete && !filteredSentences.length ? <p role="status">{sentenceLoading ? "正在加载完整句库…" : sentenceSavedOnly ? "收藏记录仍保留，相关句库尚未载入。请重试缺少的句库。" : sentenceReviewOnly ? "待加强记录仍保留，相关句库尚未载入。请重试缺少的句库。" : "句库尚未完整载入，暂时无法确认是否有匹配句子。请重试缺少的句库。"}</p> : filteredSentences.length ? <>{sentencePacksIncomplete && <p className="browser-hint" role="status">{sentenceLoading ? "其余句库仍在加载，先显示已载入的结果。" : "部分句库未载入，当前仅显示已载入的结果。"}</p>}{filteredSentences.slice(0, sentenceResultLimit).map((item) => <button key={item.id} data-sentence-id={item.id} onClick={() => startSentenceSession(false, item)}><div><b lang="en">{item.text}</b><small>{item.translation}</small></div><i aria-hidden="true"><svg className="ui-icon row-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 6 6 6-6 6" /></svg></i></button>)}<p className="sentence-result-count" role="status" aria-live="polite" aria-atomic="true">已显示 {Math.min(sentenceResultLimit, filteredSentences.length)} / {sentencePacksIncomplete ? "已载入 " : ""}{filteredSentences.length} 句</p>{sentenceResultLimit < filteredSentences.length && <button className="library-more" onClick={() => setSentenceResultLimit((value) => value + 30)}>再显示 {Math.min(30, filteredSentences.length - sentenceResultLimit)} 句</button>}</> : <p>{sentenceSavedOnly ? "还没有收藏句子。学习时点 ☆ 就能在这里找到。" : sentenceReviewOnly ? "当前没有待加强的句子。以后标记“还不熟悉”的句子会出现在这里。" : "没有找到相关句子，请换一个关键词。"}</p>}</div>}
       </div>
       </div></details>
-      <details className="setup-source"><summary>句库说明与来源</summary><div className="source-card sentence-license"><b>句库说明</b><p>共 3,000 组 Tatoeba 英汉对应句（短句、常用句、长句各 1,000 句），并补充 300 句机场、酒店、咖啡店、餐厅与救助场景实用例句。学习状态和当前卡片位置只保存在当前设备。</p><div><a href="https://tatoeba.org/en/downloads" target="_blank" rel="noreferrer">Tatoeba 数据与授权</a></div>
+      <details className="setup-source"><summary>句库说明与来源</summary><div className="source-card sentence-license"><b>句库说明</b><p>共 {(TOTAL_SENTENCE_COUNT - CURATED_SENTENCE_TOTAL).toLocaleString("en-US")} 组 Tatoeba 英汉对应句（短句、常用句、长句各 1,000 句），并补充 {CURATED_SENTENCE_TOTAL} 句机场、酒店、咖啡店、餐厅与救助场景实用例句。学习状态和当前卡片位置只保存在当前设备。</p><div><a href="https://tatoeba.org/en/downloads" target="_blank" rel="noreferrer">Tatoeba 数据与授权</a></div>
         {currentSentence && <div className="sentence-source">{currentSentence.curated ? "场景补充例句 · 词流英语整理" : <>{currentSentence.adapted ? "学习化整理自：" : "来源："}<a href={`https://tatoeba.org/en/sentences/show/${currentSentence.sourceId}`} target="_blank" rel="noreferrer">Tatoeba #{currentSentence.sourceId}</a>{currentSentence.adapted ? <> · 原始英/中贡献者：{currentSentence.author} / {currentSentence.translationAuthor}</> : <> · 英文 {currentSentence.author} · 中文 {currentSentence.translationAuthor}</>}</>}</div>}
       </div></details>
     </section>;
@@ -2688,7 +2493,7 @@ export default function Home() {
         </div>
       </div>}
       <div className="word-card-actions sentence-card-actions" ref={wordActionsRef}>
-      {currentSentence && <div className="sentence-pager" role="group" aria-label="切换句子卡片"><button disabled={safeSentenceIndex === 0} onClick={() => moveSentence(-1)}>‹ 上一句</button><button className={`sentence-replay${sentenceMode === "bilingual" || sentenceTranslationOpen ? (readingSpeechState === "playing" ? " is-speaking" : readingSpeechState === "loading" ? " is-loading" : "") : ""}`} disabled={sentenceMode === "speak" && !sentenceTranslationOpen} onClick={() => sentenceMode === "bilingual" ? replaySentenceExample() : playSpeech(currentSentence.text, .76, "sentence")} aria-label={sentenceMode === "bilingual" ? "重播本句" : "播放英文"}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m11 5-5 4H3v6h3l5 4V5Z" /><path d="M15 8a6 6 0 0 1 0 8M18 5a10 10 0 0 1 0 14" /></svg></button><span className="sr-only">{safeSentenceIndex + 1} / {sentenceSessionItems.length}</span><button disabled={safeSentenceIndex === sentenceSessionItems.length - 1} onClick={() => moveSentence(1)}>下一句 ›</button></div>}
+      {currentSentence && <div className="sentence-pager" role="group" aria-label="切换句子卡片"><button disabled={safeSentenceIndex === 0} onClick={() => moveSentence(-1)}>‹ 上一句</button><button className={`sentence-replay${sentenceMode === "bilingual" || sentenceTranslationOpen ? (speechPlaybackState === "playing" ? " is-speaking" : speechPlaybackState === "loading" ? " is-loading" : "") : ""}`} disabled={sentenceMode === "speak" && !sentenceTranslationOpen} onClick={() => sentenceMode === "bilingual" ? replaySentenceExample() : playSpeech(currentSentence.text, .76, "sentence")} aria-label={sentenceMode === "bilingual" ? "重播本句" : "播放英文"}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m11 5-5 4H3v6h3l5 4V5Z" /><path d="M15 8a6 6 0 0 1 0 8M18 5a10 10 0 0 1 0 14" /></svg></button><span className="sr-only">{safeSentenceIndex + 1} / {sentenceSessionItems.length}</span><button disabled={safeSentenceIndex === sentenceSessionItems.length - 1} onClick={() => moveSentence(1)}>下一句 ›</button></div>}
       {currentSentence && sentenceMode === "speak" && !sentenceTranslationOpen && <button className="reveal-answer" aria-expanded="false" aria-controls={`sentence-answer-${currentSentence.id}`} onClick={() => setSentenceTranslationOpen(true)}>我说好了，查看英文答案</button>}
       {currentSentence && (sentenceMode === "bilingual" || sentenceTranslationOpen) && <div className="learn-actions"><button className={`secondary-action ${currentSentenceRating === "difficult" ? "is-difficult" : ""}`} onKeyDown={preventRepeatedButtonActivation} onClick={() => finishSentenceCard(false)}>{currentSentenceRating === "difficult" ? "✓ 还不熟悉" : "还不熟悉"}</button><button className={`primary-action ${currentSentenceRating === "known" ? "is-mastered" : ""}`} onKeyDown={preventRepeatedButtonActivation} onClick={() => finishSentenceCard(true)}>{currentSentenceRating === "known" ? "✓ 已学会" : "我学会了"}</button></div>}
       </div>
@@ -2765,7 +2570,7 @@ export default function Home() {
     // A rounded percentage must not show completion before the final item.
     const percentFor = (done: number, total: number) => !total || !done ? 0 : done >= total ? 100 : Math.min(99.9, Number((done / total * 100).toFixed(2)));
     const wordPercent = percentFor(studiedWordCount, words.length);
-    const sentencePercent = percentFor(studiedSentenceCount, 3300);
+    const sentencePercent = percentFor(studiedSentenceCount, TOTAL_SENTENCE_COUNT);
     return <section className="page home-page home-dashboard">
       <div className="home-week">
         <header className="section-heading dashboard-heading" aria-label={`本周节奏，连续学习 ${streak} 天`}>
@@ -2791,7 +2596,7 @@ export default function Home() {
         <div className="section-heading"><h2 id="home-progress-title">学习进度</h2></div>
         <div className="dashboard-progress-list">
           <button className="dashboard-progress-row home-word-progress" onClick={() => setTab("learn")} aria-label={"单词，已学习 " + studiedWordCount + " / " + words.length + " 个，" + wordPercent + "%"}><span className="stat-icon mint" aria-hidden="true"><svg className="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="4" width="16" height="16" rx="3.5" /><path d="M8.5 9.5h7M8.5 13.5h5" /></svg></span><div className="dashboard-progress-copy"><p><b>单词</b><strong>{wordPercent}%</strong></p><small>已学习 {studiedWordCount} / {words.length} 个</small><i className="dashboard-progress-track" aria-hidden="true"><em style={{ width: wordPercent + "%", minWidth: wordPercent > 0 ? 6 : 0 }} /></i></div><span aria-hidden="true"><svg className="ui-icon row-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 6 6 6-6 6" /></svg></span></button>
-          <button className="dashboard-progress-row home-sentence-progress" onClick={() => { setSentenceSection("library"); setTab("sentences"); }} aria-label={"句子，已学习 " + studiedSentenceCount + " / 3300 句，" + sentencePercent + "%"}><span className="stat-icon lilac" aria-hidden="true"><svg className="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v7a2.5 2.5 0 0 1-2.5 2.5H11l-4 3.5V16H7.5A2.5 2.5 0 0 1 5 13.5v-7Z" /><path d="M9 9.5h6M9 12.5h4" /></svg></span><div className="dashboard-progress-copy"><p><b>句子</b><strong>{sentencePercent}%</strong></p><small>已学习 {studiedSentenceCount} / 3,300 句</small><i className="dashboard-progress-track" aria-hidden="true"><em style={{ width: sentencePercent + "%", minWidth: sentencePercent > 0 ? 6 : 0 }} /></i></div><span aria-hidden="true"><svg className="ui-icon row-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 6 6 6-6 6" /></svg></span></button>
+          <button className="dashboard-progress-row home-sentence-progress" onClick={() => { setSentenceSection("library"); setTab("sentences"); }} aria-label={"句子，已学习 " + studiedSentenceCount + " / " + TOTAL_SENTENCE_COUNT + " 句，" + sentencePercent + "%"}><span className="stat-icon lilac" aria-hidden="true"><svg className="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v7a2.5 2.5 0 0 1-2.5 2.5H11l-4 3.5V16H7.5A2.5 2.5 0 0 1 5 13.5v-7Z" /><path d="M9 9.5h6M9 12.5h4" /></svg></span><div className="dashboard-progress-copy"><p><b>句子</b><strong>{sentencePercent}%</strong></p><small>已学习 {studiedSentenceCount} / {TOTAL_SENTENCE_COUNT.toLocaleString("en-US")} 句</small><i className="dashboard-progress-track" aria-hidden="true"><em style={{ width: sentencePercent + "%", minWidth: sentencePercent > 0 ? 6 : 0 }} /></i></div><span aria-hidden="true"><svg className="ui-icon row-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 6 6 6-6 6" /></svg></span></button>
         </div>
       </section>
       <div className="dashboard-review-grid">
@@ -2849,7 +2654,7 @@ export default function Home() {
         <div className="card-topline"><span className="scene-pill">{sessionPath === "frequency" ? current.rank ? `NGSL #${current.rank}` : "实用场景词组" : `${scenes.find((scene) => scene.id === sessionPath)?.icon} ${scenes.find((scene) => scene.id === sessionPath)?.name}`}</span><button className="sound-button" onClick={() => playSpeech(current.word, 0.82, "word")} aria-label={`播放 ${current.word} 发音`}><svg className="ui-icon speaker-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m11 5-5 4H3v6h3l5 4V5Z" /><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" /></svg></button></div>
         <div className="word-heading"><h2 lang="en" className={current.word.length > 12 ? "long" : ""} ref={wordHeadingRef} tabIndex={-1}>{current.word}</h2><p>{current.phonetic || "点击右上角听发音"}</p><strong>{current.meaning}</strong>{current.exampleForm && current.exampleForm !== current.word && <small>句中形式：{current.exampleForm}</small>}</div><div className="card-divider" />
         <div className="card-section"><span className="section-label">句中搭配</span><div className="chips" lang="en">{current.collocations.map((item) => <span key={item}>{item}</span>)}</div></div>
-        <div className="example-box"><div><span className="section-label">场景句子</span><button className={readingSpeechState === "playing" ? "is-speaking" : readingSpeechState === "loading" ? "is-loading" : undefined} onClick={() => playSpeech(current.example)} aria-label="播放场景句子"><svg className="ui-icon speaker-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m11 5-5 4H3v6h3l5 4V5Z" /><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" /></svg></button></div><p lang="en">{highlightedExample(current)}</p><small>{current.translation}</small></div>
+        <div className="example-box"><div><span className="section-label">场景句子</span><button className={speechPlaybackState === "playing" ? "is-speaking" : speechPlaybackState === "loading" ? "is-loading" : undefined} onClick={() => playSpeech(current.example)} aria-label="播放场景句子"><svg className="ui-icon speaker-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m11 5-5 4H3v6h3l5 4V5Z" /><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" /></svg></button></div><p lang="en">{highlightedExample(current)}</p><small>{current.translation}</small></div>
       </div>
       <div className="word-card-actions" ref={wordActionsRef}>
       <div className="sentence-pager" role="group" aria-label="切换词卡"><button disabled={index === 0} onClick={() => moveCard(-1)}>‹ 上一张</button><span className="sr-only">{index + 1} / {sessionWords.length}</span><button disabled={index === sessionWords.length - 1} onClick={() => moveCard(1)}>下一张 ›</button></div>
@@ -2892,41 +2697,6 @@ export default function Home() {
   };
 
   const renderLearn = () => learnStage === "setup" ? renderLearnSetup() : learnStage === "cards" ? renderCards() : learnStage === "quiz" ? renderQuiz() : renderResult();
-
-  const renderRead = () => (
-    <section className={`page reading-page ${activeReading ? "reading-detail-page" : ""}`}>
-      {!activeReading && <>{commonHeader("阅读", "读文章，练听力")}<p className="page-intro">15 篇完整原创文章，从基础叙事逐步升级，同时练习阅读能力和整段听力。</p></>}
-      {readingLoadError ? <div className="content-load-state" role="alert"><b>阅读内容暂时没有加载成功</b><span>{networkOnline ? "重新载入页面即可重试；已加载过的内容会保留在离线缓存中。" : "当前处于离线状态，联网后会自动重试。"}</span><button onClick={() => window.location.reload()}>重新载入页面</button></div> : !readings.length ? <div className="content-load-state" role="status" aria-live="polite"><b>正在载入分级阅读…</b><span>首次打开后会自动保存，之后离线也能阅读。</span></div> : activeReading ? <article className="reading-detail">
-        <button className="back-line" onClick={returnToReadings}>‹ {readingFilter === "review" ? "返回待巩固文章" : `返回 Level ${activeReading.level}`}</button>
-        <p className="eyebrow">LEVEL {activeReading.level} · COMPLETE STORY</p>
-        <h1 ref={readingHeadingRef} tabIndex={-1} lang="en">{activeReading.title}</h1>
-        <p className="reading-zh-title">{activeReading.titleZh}</p>
-        <p className="reading-meta">{readingWordCount(activeReading.text)} 词 · 约 {readingMinutes(activeReading.text)} 分钟</p>
-        <div className="reading-audio-controls">
-          <button className="listen-strip" onClick={() => controlReadingSpeech(activeReading)} disabled={readingSpeechState === "loading"} aria-label={readingSpeechState === "loading" ? "正在准备全文朗读" : readingSpeechState === "playing" ? "暂停全文朗读" : readingSpeechState === "paused" ? "继续全文朗读" : "播放全文"}>
-            <span aria-hidden="true">♪</span>
-            <div><b aria-live="polite">{readingSpeechState === "loading" ? "正在准备朗读…" : readingSpeechState === "playing" ? "暂停朗读" : readingSpeechState === "paused" ? "继续朗读" : "播放全文"}</b><small>{readingSpeechState === "idle" ? `系统英文语音 · 自动分段 · ${READING_SPEECH_RATES.find((rate) => rate.value === readingSpeechRate)?.detail}` : readingSpeechState === "loading" ? "正在启动系统语音 · 请稍候" : readingSpeechState === "playing" ? "正在分段播放 · 可随时暂停" : "已暂停 · 点击继续"}</small></div>
-            <i aria-hidden="true">{readingSpeechState === "loading" ? "…" : readingSpeechState === "playing" ? "Ⅱ" : "▶"}</i>
-          </button>
-          {readingSpeechState !== "idle" && <button className="reading-audio-stop" onClick={stopSpeech} aria-label="停止全文朗读"><span aria-hidden="true">■</span><small>停止</small></button>}
-        </div>
-        <div className="reading-speed-control" role="group" aria-label="全文朗读速度"><span>朗读速度</span><div>{READING_SPEECH_RATES.map((rate) => <button key={rate.value} className={readingSpeechRate === rate.value ? "selected" : ""} aria-pressed={readingSpeechRate === rate.value} onClick={() => { stopSpeech(); setReadingSpeechRate(rate.value); }}>{rate.label}<small>{rate.detail}</small></button>)}</div></div>
-        <div lang="en" className="reading-text">{activeReading.text.split("\n\n").map((paragraph, paragraphIndex) => <p key={paragraphIndex}>{paragraph}</p>)}</div>
-        <button className="translation-toggle" aria-expanded={showTranslation} aria-controls={`reading-translation-${activeReading.id}`} onClick={() => setShowTranslation(!showTranslation)}>{showTranslation ? "隐藏中文" : "显示完整中文翻译"}</button>
-        {showTranslation && <div id={`reading-translation-${activeReading.id}`} className="reading-translation">{activeReading.translation.split("\n\n").map((paragraph, paragraphIndex) => <p key={paragraphIndex}>{paragraph}</p>)}</div>}
-        {activeReadingQuestion && <section className="reading-question" aria-labelledby={`reading-question-${activeReading.id}`}><p className="eyebrow">QUICK CHECK</p><h2 id={`reading-question-${activeReading.id}`}>读完想一想：{activeReadingQuestion.question}</h2><div ref={readingQuestionOptionsRef} className="reading-question-options" role="group" aria-label="阅读理解选项">{activeReadingQuestion.options.map((option, optionIndex) => { const answered = selectedReadingAnswer !== undefined; const correct = optionIndex === activeReadingQuestion.answer; const selected = optionIndex === selectedReadingAnswer; const classes = [selected ? "selected" : "", answered && correct ? "correct" : "", answered && selected && !correct ? "wrong" : ""].filter(Boolean).join(" "); return <button key={option} className={classes} aria-pressed={selected} disabled={answered} onClick={() => { noteStudyDay(); setReadingAnswers((answers) => ({ ...answers, [activeReading.id]: optionIndex })); setReadingRetryId(null); }}><span>{String.fromCharCode(65 + optionIndex)}</span><b>{option}</b></button>; })}</div>{selectedReadingAnswer !== undefined && <div ref={readingFeedbackRef} tabIndex={-1} className={`reading-question-feedback ${selectedReadingAnswer === activeReadingQuestion.answer ? "correct" : "wrong"}`} role="status" aria-live="polite"><b>{selectedReadingAnswer === activeReadingQuestion.answer ? "回答正确 ✓" : "再看一眼正文"}</b><p>{activeReadingQuestion.explanation}</p><button onClick={() => retryReadingQuestion(activeReading.id, selectedReadingAnswer)}>{selectedReadingAnswer === activeReadingQuestion.answer ? "再答一次" : "重新作答"}</button></div>}</section>}
-        <button className={`reading-complete-action ${completedReadingSet.has(activeReading.id) ? "completed" : ""}`} aria-pressed={completedReadingSet.has(activeReading.id)} onClick={() => toggleReadingCompleted(activeReading)}>{completedReadingSet.has(activeReading.id) ? "✓ 本篇已完成 · 点击取消" : "标记本篇已读"}</button>
-        <div className="reading-focus"><span className="section-label">重点词 · 点击加入生词本</span><div>{activeReading.focus.map((focus) => { const match = allStudyWords.find((word) => word.word === focus); const isSaved = difficult.includes(match?.id ?? -1); return <button key={focus} lang="en" disabled={!match || isSaved} onClick={() => { if (match) addDifficult(match.id); }}>{isSaved ? "✓ 已加入 " : "+ "}{focus}</button>; })}</div></div>
-        <div className="reading-next-actions">{nextReading && <button className="reading-next" onClick={() => { setReadingFilter("all"); openReading(nextReading); }}><span><small>下一篇未读 · Level {nextReading.level}</small><b lang="en">{nextReading.title}</b><em>{nextReading.titleZh}</em></span><i aria-hidden="true">→</i></button>}<button className="text-button" onClick={returnToReadings}>返回阅读列表</button></div>
-      </article> : <>
-        <div className="reading-overview"><div><span>阅读完成度</span><b>{readingCompleted.length} / {READING_TOTAL}</b></div><div><i><em style={{ width: `${readingCompletionPercent}%` }} /></i><small>{readingCompletionPercent}% · 完成标记会进入本机备份</small></div></div>
-        <div className="reading-filters" role="group" aria-label="筛选阅读文章">{([{ id: "all", label: "全部" }, { id: "unread", label: "未读" }, { id: "review", label: `待巩固 ${readings.filter(readingNeedsReview).length}` }] as const).map((filter) => <button key={filter.id} className={readingFilter === filter.id ? "selected" : ""} aria-pressed={readingFilter === filter.id} onClick={() => setReadingFilter(filter.id)}>{filter.label}</button>)}</div>
-        {readingFilter === "review" ? <p className="browser-hint">这里汇总所有等级中答错的文章。重新作答后会更新，答对后从待巩固列表移除。</p> : <div className="level-switch" role="group" aria-label="阅读难度">{([1, 2, 3] as const).map((level) => <button key={level} className={readingLevel === level ? "selected" : ""} aria-pressed={readingLevel === level} onClick={() => { setReadingLevel(level); setReadingId(null); }}>Level {level}<small>{level === 1 ? "60–90 词" : level === 2 ? "120–180 词" : "220–300 词"}</small></button>)}</div>}
-        {readingFilter !== "review" && lastReading && <button className="reading-resume" onClick={() => openReading(lastReading)}><span>↻</span><div><small>{completedReadingSet.has(lastReading.id) ? "上次已完成 · 再读一次" : "继续上次阅读"}</small><b lang="en">{lastReading.title}</b><p>{lastReading.titleZh} · Level {lastReading.level}</p></div><i>›</i></button>}
-        <div ref={readingListRef} tabIndex={-1} className="reading-list">{visibleReadings.length ? visibleReadings.map((item) => <button key={item.id} data-reading-id={item.id} className={`reading-card ${completedReadingSet.has(item.id) ? "completed" : ""}`} onClick={() => openReading(item)}><span className="reading-number">{completedReadingSet.has(item.id) ? "✓" : String(readings.filter((reading) => reading.level === item.level).findIndex((reading) => reading.id === item.id) + 1).padStart(2, "0")}</span><div><small>Level {item.level} · {readingWordCount(item.text)} 词 · 约 {readingMinutes(item.text)} 分钟{completedReadingSet.has(item.id) ? " · 已读" : ""}</small><h2 lang="en">{item.title}</h2><p>{item.titleZh}</p>{readingAnswers[item.id] !== undefined && <small className={`reading-answer-status ${readingNeedsReview(item) ? "needs-review" : ""}`}>{readingNeedsReview(item) ? "理解题待巩固" : "理解题已答对"}</small>}<div className="focus-row">{item.focus.map((focus) => <span key={focus} lang="en">{focus}</span>)}</div></div><i>›</i></button>) : <div className="reading-empty" role="status"><b>{readingFilter === "review" ? "当前没有待巩固的文章" : "这个等级的文章都已读完"}</b><p>{readingFilter === "review" ? "理解题答错后会出现在这里，方便以后再练。" : "可以切换等级继续阅读，或回到全部文章温习。"}</p><button className="browser-switch" onClick={() => setReadingFilter("all")}>查看全部文章</button></div>}</div>
-      </>}
-    </section>
-  );
 
   const renderReview = () => {
     const reviewWords = reviewView === "due" ? dueWords : wordbookWords;
@@ -3007,23 +2777,14 @@ export default function Home() {
 
   if (!wordData || !hydrated) return <main className="app-shell"><div className="phone-stage app-loading" role={storageReadError ? "alert" : "status"} aria-live="polite"><div className="loading-mark" aria-hidden="true">EN</div><b>{storageReadError ? "学习记录暂时无法读取" : wordDataLoadError ? "核心词库暂时没有加载成功" : "词流英语"}</b><span>{storageReadError ? "已暂停恢复和保存，现有记录没有被覆盖。请确认浏览器允许本机存储后重试。" : wordDataLoadError ? (networkOnline ? "已保存成功下载的数据；可以先重试缺少部分，仍失败时再重新载入页面。" : "当前处于离线状态，联网后会自动继续载入。") : wordDataLoadedPacks ? `核心词库已加载 ${wordDataLoadedPacks}/3，正在继续…` : "正在载入核心词库并恢复学习进度…"}</span>{!storageReadError && !wordDataLoadError && <div className="loading-progress" aria-hidden="true"><span style={{ width: `${Math.max(14, Math.round((wordDataLoadedPacks / 3) * 100))}%` }} /></div>}{storageReadError ? <div className="app-loading-actions"><button onClick={() => { setStorageReadError(false); setStorageReadAttempt((value) => value + 1); }}>重试读取记录</button><button onClick={() => window.location.reload()}>重新载入页面</button></div> : wordDataLoadError && <div className="app-loading-actions"><button disabled={!networkOnline} onClick={() => { setWordDataLoadError(false); setWordDataLoadedPacks(0); setWordDataLoadAttempt((value) => value + 1); }}>重试核心词库</button><button onClick={() => window.location.reload()}>重新载入页面</button></div>}</div></main>;
 
-  const navTabItems = tabItems.map((tabItem) => ({
-    ...tabItem,
-    icon: tabItem.id === "home"
-      ? <svg className="ui-icon nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M4 10.5 12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5h-4.5v-5.5h-4v5.5H5.5A1.5 1.5 0 0 1 4 19v-8.5Z" /></svg>
-      : tabItem.id === "learn"
-        ? <svg className="ui-icon nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="4" width="16" height="16" rx="3.5" /><path d="M8.5 9.5h7M8.5 13.5h5" /></svg>
-        : <svg className="ui-icon nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v7a2.5 2.5 0 0 1-2.5 2.5H11l-4 3.5V16H7.5A2.5 2.5 0 0 1 5 13.5v-7Z" /><path d="M9 9.5h6M9 12.5h4" /></svg>,
-  }));
-
-  return <main className="app-shell" onTouchStartCapture={cancelMultiCardSwipe}><div className={`phone-stage${immersiveCards ? " is-immersive" : ""}`} data-speech-state={readingSpeechState} data-speech-target={activeSpeechTarget ?? ""} style={speechNotice || offlineCacheWriteError || !networkOnline ? { paddingBottom: immersiveCards ? 0 : statusToastHeight + 64, "--status-notice-space": `${statusToastHeight + (immersiveCards ? 0 : 64)}px` } as React.CSSProperties : undefined}>
+  return <main className="app-shell" onTouchStartCapture={cancelMultiCardSwipe}><div className={`phone-stage${immersiveCards ? " is-immersive" : ""}`} data-speech-state={speechPlaybackState} data-speech-target={activeSpeechTarget ?? ""} style={speechNotice || offlineCacheWriteError || !networkOnline ? { paddingBottom: immersiveCards ? 0 : statusToastHeight + 64, "--status-notice-space": `${statusToastHeight + (immersiveCards ? 0 : 64)}px` } as React.CSSProperties : undefined}>
     <div inert={hasOpenDialog}>
     <div className="sr-only" aria-live="polite" aria-atomic="true">{screenAnnouncement}</div>
     {storageWriteError && <div className="storage-warning" role="alert"><div><b>学习记录暂未保存</b><span>请先导出本页备份，保住尚未保存的记录，再检查浏览器存储权限和可用空间。</span><button className="storage-rescue-export" disabled={Boolean(backupBusy)} onClick={exportLearningBackup}>{backupBusy === "export" ? "正在导出…" : "导出本页备份"}</button>{backupNotice && tab !== "progress" && <span role={backupNotice.kind === "error" ? "alert" : "status"}>{backupNotice.message}</span>}</div><button aria-label="关闭保存失败提示" onClick={() => setStorageWriteError(false)}>×</button></div>}
     {(speechNotice || offlineCacheWriteError || !networkOnline) && <div className="status-toast-stack" ref={statusToastRef}>{speechNotice && <div className="speech-warning" role="alert"><span>{speechNotice}</span><button aria-label="关闭语音提示" onClick={() => setSpeechNotice(null)}>×</button></div>}{offlineCacheWriteError && <div className="speech-warning offline-cache-warning" role="alert"><span>本次内容可以正常使用，但离线副本暂未确认保存。请检查 Safari 隐私模式和可用空间。</span><button aria-label="关闭离线保存提示" onClick={() => setOfflineCacheWriteError(false)}>×</button></div>}{!networkOnline && <div className="offline-status" role="status">离线模式 · 已加载内容和本机记录仍可使用</div>}</div>}
     <VersionNotice showDetails={tab === "progress"} beforeReload={canReloadForUpdate} />
-    {tab === "home" ? renderHome() : tab === "learn" ? renderLearn() : tab === "sentences" ? renderSentences() : tab === "read" ? renderRead() : tab === "review" ? renderReview() : renderProgress()}
-    {!(tab === "learn" && (learnStage === "cards" || learnStage === "quiz" || learnStage === "result")) && !immersiveCards && <nav className="bottom-nav" aria-label="主导航">{navTabItems.map((item) => <button key={item.id} className={`nav-${item.id}${tab === item.id || (item.id === "home" && (tab === "review" || tab === "progress")) ? " active" : ""}`} aria-current={tab === item.id || (item.id === "home" && (tab === "review" || tab === "progress")) ? "page" : undefined} onClick={() => { if (item.id === "learn" && tab !== "learn" && learnStage === "cards") playAutomaticWordExample(current); if (item.id === "sentences" && sentenceSection === "patterns") { restoreSentenceSetupPreferences(); setSentenceSection("library"); } else if (item.id === "sentences" && tab !== "sentences" && sentenceSection === "library" && sentenceStage === "cards") playAutomaticSentenceExample(currentSentence); setTab(item.id); }}><span aria-hidden="true">{item.icon}</span><small>{item.label}</small></button>)}</nav>}
+    {tab === "home" ? renderHome() : tab === "learn" ? renderLearn() : tab === "sentences" ? renderSentences() : tab === "review" ? renderReview() : renderProgress()}
+    {!(tab === "learn" && (learnStage === "cards" || learnStage === "quiz" || learnStage === "result")) && !immersiveCards && <nav className="bottom-nav" aria-label="主导航">{tabItems.map((item) => <button key={item.id} className={`nav-${item.id}${tab === item.id || (item.id === "home" && (tab === "review" || tab === "progress")) ? " active" : ""}`} aria-current={tab === item.id || (item.id === "home" && (tab === "review" || tab === "progress")) ? "page" : undefined} onClick={() => { if (item.id === "learn" && tab !== "learn" && learnStage === "cards") playAutomaticWordExample(current); if (item.id === "sentences" && sentenceSection === "patterns") { restoreSentenceSetupPreferences(); setSentenceSection("library"); } else if (item.id === "sentences" && tab !== "sentences" && sentenceSection === "library" && sentenceStage === "cards") playAutomaticSentenceExample(currentSentence); setTab(item.id); }}><span aria-hidden="true">{item.icon}</span><small>{item.label}</small></button>)}</nav>}
     </div>
     {activeDialog === "install" && <div className="sheet-backdrop" onClick={() => setInstallOpen(false)}><div ref={installSheetRef} tabIndex={-1} className="install-sheet" role="dialog" aria-modal="true" aria-labelledby="install-title" onClick={(event) => event.stopPropagation()}><div className="sheet-handle" /><button ref={installCloseRef} className="sheet-close" aria-label="关闭安装说明" onClick={() => setInstallOpen(false)}>×</button><div className="app-preview"><span className="app-preview-icon" aria-hidden="true" /><div><b>词流英语</b><small>添加到主屏幕</small></div></div><h2 id="install-title">在 Safari 中安装</h2><ol><li><span>1</span><p>点击 Safari 底部的<strong>分享按钮</strong>。</p></li><li><span>2</span><p>向下找到并点击<strong>“添加到主屏幕”</strong>。</p></li><li><span>3</span><p>点击右上角<strong>“添加”</strong>即可。</p></li></ol><button className="primary-action full-button" onClick={() => setInstallOpen(false)}>我知道了</button></div></div>}
     {activeDialog === "discard" && discardRequest && <div className="sheet-backdrop discard-backdrop" onClick={() => setDiscardRequest(null)}><div ref={discardDialogRef} tabIndex={-1} className="discard-dialog" role="dialog" aria-modal="true" aria-labelledby="discard-title" aria-describedby="discard-description" onClick={(event) => event.stopPropagation()}><span className="discard-icon" aria-hidden="true"><svg className="ui-icon dialog-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66L20 8.5" /><path d="M20 4v4.5h-4.5" /></svg></span><h2 id="discard-title">结束当前学习？</h2><p id="discard-description">{discardRequest.pattern ? `本组已完成 ${ratedPatternCount} / ${patternSessionIds.length} 个句型。` : discardRequest.sentence ? `本组已标记 ${ratedSentenceCount} / ${sentenceSessionIds.length} 个句子。` : discardRequest.wordStart && pausedWordSession ? `已保存至第 ${pausedWordSession.index + 1} 张，已标记 ${Object.keys(pausedWordSession.ratings).length} / ${pausedWordSession.wordIds.length} 个词。` : learnStage === "quiz" ? `考试已完成 ${quizResults.length} / ${sessionWords.length} 题。` : `本组已标记 ${ratedCardCount} / ${sessionWords.length} 个词。`}已有记录都会保留，但未完成位置将结束。{(discardRequest.wordStart || discardRequest.sentenceStart || discardRequest.patternStart) && "确认后会直接开始你刚刚选择的练习。"}</p><div className="discard-actions"><button ref={discardCancelRef} className="secondary-action" onClick={() => setDiscardRequest(null)}>保留进度</button><button className="discard-confirm" onClick={confirmDiscardSession}>{discardRequest.wordStart || discardRequest.sentenceStart || discardRequest.patternStart ? "结束并开始新练习" : "结束本组"}</button></div></div></div>}

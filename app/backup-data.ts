@@ -1,3 +1,5 @@
+import { isSentenceBand, isSentenceIdInBand, sentenceBandCapacity, type SentenceBand } from "./sentence-ranges";
+
 export const BACKUP_MAX_BYTES = 2_000_000;
 const BACKUP_VALUE_MAX_LENGTH = 500_000;
 
@@ -37,7 +39,6 @@ const listOf = (value: unknown, valid: (item: unknown) => boolean) => Array.isAr
 const optional = (value: Record<string, unknown>, key: string, valid: (item: unknown) => boolean) => !Object.hasOwn(value, key) || valid(value[key]);
 const wordMode = (value: unknown) => oneOf(value, ["free", "test"]);
 const wordPath = (value: unknown) => oneOf(value, ["frequency", "airport", "hotel", "cafe", "restaurant", "daily", "travel", "help", "shopping"]);
-const sentenceBand = (value: unknown) => oneOf(value, ["short", "medium", "long"]);
 const sentenceCategory = (value: unknown) => oneOf(value, ["all", "airport", "hotel", "cafe", "restaurant", "daily", "travel", "help", "shopping", "food", "social", "work"]);
 const sentenceMode = (value: unknown) => oneOf(value, ["bilingual", "speak"]);
 const patternCategory = (value: unknown) => oneOf(value, ["all", "daily", "request", "social", "travel", "food", "shopping", "work"]);
@@ -52,19 +53,9 @@ function continuousWordIds(value: unknown, path: unknown) {
     && value.every((id) => positiveId(id) && (Number(id) <= 2809 || (path !== "frequency" && Number(id) >= 10001 && Number(id) <= 10080)));
 }
 
-function sentenceBandCapacity(band: unknown) {
-  return band === "short" ? 1115 : band === "medium" ? 1110 : 1075;
-}
-
-function sentenceInBand(id: unknown, band: unknown) {
-  const minimum = band === "short" ? 1 : band === "medium" ? 1001 : 2001;
-  const [curatedMin, curatedMax] = band === "short" ? [10001, 10115] : band === "medium" ? [11001, 11110] : [12001, 12075];
-  return positiveId(id) && ((Number(id) >= minimum && Number(id) < minimum + 1000) || (Number(id) >= curatedMin && Number(id) <= curatedMax));
-}
-
-function continuousSentenceIds(value: unknown, band: unknown) {
+function continuousSentenceIds(value: unknown, band: SentenceBand) {
   return Array.isArray(value) && value.length > 0 && value.length <= sentenceBandCapacity(band)
-    && value.every((id) => sentenceInBand(id, band));
+    && value.every((id) => isSentenceIdInBand(id, band));
 }
 
 function studyDate(value: unknown) {
@@ -94,7 +85,7 @@ function validBackupRecord(key: string, value: unknown): boolean {
     case "wordflow-session-preferences-v1":
       return isRecord(value) && optional(value, "mode", wordMode) && optional(value, "count", sessionCount) && optional(value, "path", wordPath);
     case "wordflow-sentence-preferences-v1":
-      return isRecord(value) && optional(value, "band", sentenceBand) && optional(value, "category", sentenceCategory) && optional(value, "count", sessionCount) && optional(value, "mode", sentenceMode);
+      return isRecord(value) && optional(value, "band", isSentenceBand) && optional(value, "category", sentenceCategory) && optional(value, "count", sessionCount) && optional(value, "mode", sentenceMode);
     case "wordflow-practice-rotation-v1":
       return isRecord(value) && ["word", "sentence", "pattern"].every((field) => optional(value, field, integer));
     case "wordflow-reading-last-v1":
@@ -106,7 +97,7 @@ function validBackupRecord(key: string, value: unknown): boolean {
     case "wordflow-pattern-active-session-v1": {
       if (!isRecord(value) || value.version !== 1 || !nonnegative(value.updatedAt) || !optional(value, "index", integer) || !optional(value, "ratings", ratings)) return false;
       if (key === "wordflow-sentence-active-session-v1") {
-        return sentenceBand(value.band) && sentenceCategory(value.category) && sessionCount(value.count) && optional(value, "mode", sentenceMode) && continuous(value)
+        return isSentenceBand(value.band) && sentenceCategory(value.category) && sessionCount(value.count) && optional(value, "mode", sentenceMode) && continuous(value)
           && optional(value, "reviewOnly", (flag) => flag === true)
           && optional(value, "kind", (kind) => kind === "group" || (kind === "lookup" && value.continuous !== true && value.reviewOnly !== true && Array.isArray(value.sentenceIds) && value.sentenceIds.length === 1))
           && (value.continuous === true ? continuousSentenceIds(value.sentenceIds, value.band)
@@ -150,7 +141,7 @@ export function isLearningBackup<Key extends string>(value: unknown, keys: reado
   });
 }
 
-export type BackupContentValidators = {
+type BackupContentValidators = {
   word: (id: number) => boolean;
   sentence: (id: number) => boolean;
   pattern: (id: string) => boolean;
@@ -231,10 +222,13 @@ export function isBackupContentCompatible(backup: LearningBackup, validators: Ba
           return isRecord(value) && listOf(value.wordIds, knownWord) && knownRatings(value, knownWord, true)
             && sessionFits(value, value.wordIds as unknown[], true, value.continuous ? Infinity : 20, value.stage === "quiz")
             && (value.stage !== "quiz" || quizFits(value, value.wordIds as unknown[]));
-        case "wordflow-sentence-active-session-v1":
-          return isRecord(value) && listOf(value.sentenceIds, (id) => knownSentence(id) && sentenceInBand(id, value.band))
+        case "wordflow-sentence-active-session-v1": {
+          if (!isRecord(value) || !isSentenceBand(value.band)) return false;
+          const band = value.band;
+          return listOf(value.sentenceIds, (id) => knownSentence(id) && isSentenceIdInBand(Number(id), band))
             && knownRatings(value, knownSentence, true)
-            && sessionFits(value, value.sentenceIds as unknown[], true, value.continuous ? sentenceBandCapacity(value.band) : Number(value.count));
+            && sessionFits(value, value.sentenceIds as unknown[], true, value.continuous ? sentenceBandCapacity(band) : Number(value.count));
+        }
         case "wordflow-pattern-active-session-v1":
           return isRecord(value) && listOf(value.patternIds, knownPattern) && knownRatings(value, knownPattern, false)
             && sessionFits(value, value.patternIds as unknown[], false, 10);

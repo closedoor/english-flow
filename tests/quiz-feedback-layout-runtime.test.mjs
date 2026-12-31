@@ -15,7 +15,7 @@ function visit(node) {
       assert.equal(visibility, undefined, 'One actual quiz visibility effect');
       visibility = { callback, position: node.pos, dependencies: node.arguments[1]?.getText(ast) };
     }
-    if (callback.includes('readingPositionReadyRef.current = tab === "read" && Boolean(readingId)')) {
+    if (callback.includes('const returningWord =') && callback.includes('const returningSentence =')) {
       navigation = { callback, position: node.pos };
     }
   }
@@ -75,7 +75,6 @@ function harness(patch = {}) {
     quizFeedbackRef: { current: feedback }, quizInputRef: { current: input }, quizNextRef: { current: next },
     quizActionsRef: { current: { getBoundingClientRect: () => ({ top: state.actionsTop }) } },
     statusToastRef: toastRef,
-    readingPositionReadyRef: { current: false }, readingPositionRef: { current: new Map() }, readingId: null,
     sentenceBrowserOriginRef: { current: null }, wordBrowserReturnRef: { current: false },
     wordBrowserOriginRef: { current: null }, sentenceSection: 'library', sentenceStage: 'setup',
   });

@@ -84,7 +84,7 @@ test("changing any visible card or question index returns the viewport to the to
   assert.ok(dependencyMatch, "the scroll-to-top effect must declare its transition dependencies");
 
   const dependencies = new Set(dependencyMatch[1].split(",").map((item) => item.trim()));
-  for (const dependency of ["index", "quizIndex", "sentenceIndex", "patternIndex", "patternDrillIndex", "reviewIndex", "readingId"]) {
+  for (const dependency of ["index", "quizIndex", "sentenceIndex", "patternIndex", "patternDrillIndex", "reviewIndex"]) {
     assert.ok(dependencies.has(dependency), `${dependency} must trigger scroll-to-top`);
   }
 });

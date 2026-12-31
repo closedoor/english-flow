@@ -3,12 +3,11 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
+import { backupApi, sentenceRanges } from "./learning-modules.mjs";
 
 const compile = (source) => ts.transpileModule(source, {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
 }).outputText;
-const backupSource = await readFile(new URL("../app/backup-data.ts", import.meta.url), "utf8");
-const backupApi = await import(`data:text/javascript;base64,${Buffer.from(compile(backupSource)).toString("base64")}`);
 const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
 const keys = [...page.slice(page.indexOf("const STORAGE ="), page.indexOf("type StorageKey")).matchAll(/:\s*"(wordflow-[^"]+)"/g)].map((match) => match[1]);
 const optional = ["wordflow-reading-completed-v1", "wordflow-reading-last-v1", "wordflow-reading-answers-v1", "wordflow-practice-rotation-v1"];
@@ -191,7 +190,7 @@ test("the actual backup file chooser rejects damaged course relationships before
     const choose = vm.runInNewContext(source, {
       backupReadRequestRef: { current: null }, externalUpdateDetected: false, BACKUP_MAX_BYTES: backupApi.BACKUP_MAX_BYTES,
       STORAGE_KEYS: keys, BACKUP_OPTIONAL_KEYS: optional, isLearningBackup: backupApi.isLearningBackup,
-      isBackupContentCompatible: backupApi.isBackupContentCompatible,
+      isBackupContentCompatible: backupApi.isBackupContentCompatible, isValidSentenceId: sentenceRanges.isValidSentenceId,
       STUDY_WORD_IDS: new Set([1, 2, 3]), PATTERN_IDS: patternIds, READING_IDS: readingIds,
       setPendingBackup: (value) => { state.pending = value; },
       setBackupNotice: (value) => { state.notice = value; },

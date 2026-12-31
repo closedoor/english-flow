@@ -3,15 +3,14 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
+import { backupApi as backup } from "./learning-modules.mjs";
 
 const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
-const backupSource = await readFile(new URL("../app/backup-data.ts", import.meta.url), "utf8");
 const versionSource = await readFile(new URL("../app/version-utils.ts", import.meta.url), "utf8");
 const coordinatorSource = await readFile(new URL("../app/storage-coordination.ts", import.meta.url), "utf8");
 const compile = (source) => ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 }).outputText;
-const backup = await import(`data:text/javascript;base64,${Buffer.from(compile(backupSource)).toString("base64")}`);
 const version = await import(`data:text/javascript;base64,${Buffer.from(compile(versionSource)).toString("base64")}`);
 const { createLearningStorageCoordinator } = await import(`data:text/javascript;base64,${Buffer.from(compile(coordinatorSource)).toString("base64")}`);
 const extract = (start, end) => {
@@ -35,7 +34,6 @@ function currentSession() {
     mastered: [2, 4], difficult: [7], schedule: { 7: { due: 1234, stage: 0 } },
     studyDays: ["2026-09-05"], preferences: { mode: "free", count: 20, path: "frequency" },
     readingCompleted: ["r1"], readingLast: { id: "r2", updatedAt: 2000 }, readingAnswers: { r1: 0, r2: 2 },
-    readingPositionRef: { current: new Map([["r2", 900]]) },
     sentenceSaved: [123], sentenceSeen: [123, 124], sentenceMastered: [123], sentenceDifficult: [124],
     patternMastered: ["p01"], patternDifficult: ["p02"],
     activeSessionResumeSnapshotRef: { current: { version: 1, path: "frequency", mode: "free", stage: "cards", wordIds: [2, 7], index: 1, ratings: { 2: "known" }, updatedAt: 2001 } },
@@ -225,6 +223,17 @@ test("successful reset persists the zero rotation and permits a safe version upd
     [STORAGE.practiceRotation]: current.practiceRotationRef.current,
   }), true);
   assert.equal(reloadAllowed(), true, "the full record guard must accept the completed reset");
+});
+
+test("version updates require all three legacy reading fields to be saved", async () => {
+  const { stored, current, reloadAllowed } = await reset();
+  const history = currentSession();
+  for (const key of ["readingCompleted", "readingLast", "readingAnswers"]) {
+    current[key] = history[key];
+    assert.equal(reloadAllowed(), false, `do not lose unsaved ${key}`);
+    stored.set(STORAGE[key], JSON.stringify(history[key]));
+    assert.equal(reloadAllowed(), true, `accept saved ${key}`);
+  }
 });
 
 test("persistent restore and rollback failures retain the full in-memory rescue backup and block an unsafe reload", async () => {

@@ -2,14 +2,13 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import ts from "typescript";
+import { backupApi } from "./learning-modules.mjs";
 
 const compile = (source) => ts.transpileModule(source, {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
 }).outputText;
 const source = await readFile(new URL("../app/storage-coordination.ts", import.meta.url), "utf8");
 const api = await import(`data:text/javascript;base64,${Buffer.from(compile(source)).toString("base64")}`);
-const backupSource = await readFile(new URL("../app/backup-data.ts", import.meta.url), "utf8");
-const backupApi = await import(`data:text/javascript;base64,${Buffer.from(compile(backupSource)).toString("base64")}`);
 
 class Locks {
   constructor() { this.tail = Promise.resolve(); this.requests = []; this.blocked = false; }

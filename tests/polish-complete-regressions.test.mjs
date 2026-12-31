@@ -60,7 +60,7 @@ test("card arrow navigation binds keydown listener only when active instead of c
 });
 
 test("targeted speech playback attributes isolate active audio buttons without wrong-button pulsing", () => {
-  assert.match(page, /data-speech-state=\{readingSpeechState\} data-speech-target=\{activeSpeechTarget \?\? ""\}/);
+  assert.match(page, /data-speech-state=\{speechPlaybackState\} data-speech-target=\{activeSpeechTarget \?\? ""\}/);
   assert.match(page, /playSpeech\(current\.word, 0\.82, "word"\)/);
   assert.match(page, /playSpeech\(current\.example, \.72, "word-slow"\)/);
   assert.match(page, /playSpeech\(currentSentence\.text, \.68, "sentence-slow"\)/);

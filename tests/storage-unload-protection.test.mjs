@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
+import { backupApi as backup } from "./learning-modules.mjs";
 
 // Execute the page's real effect and action callbacks with the real coordinator.
 // This checks application decisions; a native browser separately verifies its
@@ -46,7 +47,6 @@ async function load(name) {
   return import(`data:text/javascript;base64,${Buffer.from(compile(source)).toString("base64")}`);
 }
 const { createLearningStorageCoordinator, LEARNING_STORAGE_LOCK } = await load("storage-coordination.ts");
-const backup = await load("backup-data.ts");
 const STORAGE = evaluate(declarations.get("STORAGE"));
 const keys = Object.values(STORAGE);
 assert.equal(keys.length, 19);
@@ -259,7 +259,7 @@ test("a successful partial progress reset retains protection for a bookmark whos
     await evaluate(reset, {
       ...effect.globals, ...backup, ...setters, STORAGE,
       backupActionLock: { current: false }, words: [{ id: 1 }], count: 10,
-      activeSessionResumeSnapshotRef: { current: null }, readingPositionRef: { current: new Map() },
+      activeSessionResumeSnapshotRef: { current: null },
       sentenceResumeSnapshotRef: { current: null }, patternResumeSnapshotRef: { current: null },
       practiceRotationRef: { current: { word: 0, sentence: 0, pattern: 0 } }, restoreSentenceSetupPreferences() {},
     })();

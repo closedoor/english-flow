@@ -3,13 +3,13 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
+import { backupApi, sentenceRanges } from "./learning-modules.mjs";
 
 const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
 const compile = (source) => ts.transpileModule(source, {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
 }).outputText;
-const backupSource = await readFile(new URL("../app/backup-data.ts", import.meta.url), "utf8");
-const { readLearningStorage } = await import(`data:text/javascript;base64,${Buffer.from(compile(backupSource)).toString("base64")}`);
+const { readLearningStorage } = backupApi;
 const sessionSource = await readFile(new URL("../app/session-utils.ts", import.meta.url), "utf8");
 const sessionUtils = await import(`data:text/javascript;base64,${Buffer.from(compile(sessionSource)).toString("base64")}`);
 const coordinatorSource = await readFile(new URL("../app/storage-coordination.ts", import.meta.url), "utf8");
@@ -39,7 +39,8 @@ function findHydration(node) {
 findHydration(parsed);
 assert.ok(hydrationSource, "exercise the real initial learning-record hydration effect");
 assert.ok(retrySource, "exercise the same-document record-read retry button");
-const constants = extract("const DAY =", "function cacheLoadedPageAssets");
+// Hydration does not use the navigation icons or any other JSX.
+const constants = extract("const DAY =", "const tabItems:") + extract("let STUDY_WORD_IDS", "function cacheLoadedPageAssets");
 const helpers = extract("function readJson", "function blankSentence");
 const STORAGE = vm.runInNewContext(compile(`${extract("const STORAGE =", "const tabItems:")}\nSTORAGE;`));
 const keys = Object.values(STORAGE);
@@ -101,7 +102,7 @@ function app({ failedKey, blockedStorage = false, missingOptional = false, failA
   const refs = Object.fromEntries([...new Set([...hydrationSource.matchAll(/\b(\w+Ref)\.current/g)].map((match) => match[1]))]
     .map((name) => [name, { current: null }]));
   const context = vm.createContext({
-    ...setters, ...refs, ...sessionUtils, window, Event, readLearningStorage, createLearningStorageCoordinator, cancelBackupRead() {},
+    ...setters, ...refs, ...sessionUtils, ...sentenceRanges, window, Event, readLearningStorage, createLearningStorageCoordinator, cancelBackupRead() {},
     navigator: { userAgent: "isolated Chromium", platform: "Linux", maxTouchPoints: 0 },
     document: { hidden: false, addEventListener() {}, removeEventListener() {} },
     corePatterns: [{ id: "p01" }, { id: "p02" }],
@@ -156,6 +157,10 @@ test("a successful startup snapshot is the only disk read used by the complete h
   assert.equal(a.state.StorageReadError, false);
   assert.equal(a.reads.size, 19);
   assert.ok([...a.reads.values()].every((count) => count === 1));
+  for (const key of ["readingCompleted", "readingLast", "readingAnswers"]) {
+    const field = key[0].toUpperCase() + key.slice(1);
+    assert.deepEqual(JSON.parse(JSON.stringify(a.state[field])), JSON.parse(a.original.get(STORAGE[key])));
+  }
   assert.deepEqual(a.records, a.original);
 });
 

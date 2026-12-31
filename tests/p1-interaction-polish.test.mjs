@@ -30,7 +30,7 @@ test("speech check clearly separates primary sample triggers from secondary fall
 });
 
 test("immersive cards reflect speech playback state cleanly without adding text chrome", () => {
-  assert.match(page, /sentence-replay\$\{sentenceMode === "bilingual" \|\| sentenceTranslationOpen \? \(readingSpeechState === "playing" \? " is-speaking"/);
-  assert.match(page, /className=\{readingSpeechState === "playing" \? "is-speaking" : readingSpeechState === "loading" \? "is-loading" : undefined\} onClick=\{\(\) => playSpeech\(current\.example\)\}/);
+  assert.match(page, /sentence-replay\$\{sentenceMode === "bilingual" \|\| sentenceTranslationOpen \? \(speechPlaybackState === "playing" \? " is-speaking"/);
+  assert.match(page, /className=\{speechPlaybackState === "playing" \? "is-speaking" : speechPlaybackState === "loading" \? "is-loading" : undefined\} onClick=\{\(\) => playSpeech\(current\.example\)\}/);
   assert.match(styles, /@media\s*\(prefers-reduced-motion:\s*no-preference\)\s*\{[\s\S]*?ef-speak-ring/);
 });

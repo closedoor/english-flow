@@ -24,6 +24,19 @@ test("rotating spread sessions cover candidates that one fixed spread would star
   assert.match(page, /writeJson\(STORAGE\.practiceRotation, practiceRotationRef\.current\)/);
 });
 
+test("word, sentence and legacy pattern navigation only finish after skipped cards are rated", () => {
+  for (const ids of [[1, 5, 7, 10], [9, 10001, 10115, 2], ["p01", "p02", "p03", "p04"]]) {
+    const cards = ids.map(id => ({ id }));
+    const ratings = { [ids[1]]: "known", [ids[2]]: "difficult" };
+    assert.equal(session.nextUnratedIndex(cards, 1, ratings), 3);
+    ratings[ids[3]] = "known";
+    assert.equal(session.nextUnratedIndex(cards, 3, ratings), 0);
+    ratings[ids[0]] = "difficult";
+    assert.equal(session.nextUnratedIndex(cards, 0, ratings), -1);
+  }
+  assert.equal(session.nextUnratedIndex([], 0, {}), -1);
+});
+
 test("completed rating maps are rejected while partial sessions remain resumable", () => {
   assert.equal(session.hasUnfinishedRatings([1, 2], { 1: "known" }), true);
   assert.equal(session.hasUnfinishedRatings([1, 2], { 1: "known", 2: "difficult" }), false);

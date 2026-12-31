@@ -73,29 +73,19 @@ test("streaks remain continuous over year and leap-day boundaries", () => {
   assert.equal(streakFor(["2024-02-28", "2024-02-29", "2024-03-01"], "2024-03-02"), 3);
 });
 
-const readingHandler = compile([
-  dateHelpers,
-  extract("const noteStudyDay =", "const openReading ="),
-  extract("const toggleReadingCompleted =", "const retryReadingQuestion ="),
-  "toggleReadingCompleted({ id: 'r1' });",
-].join("\n"));
-
-function markReading(completed, days = []) {
-  const result = { completed: [...completed], days: [...days] };
-  vm.runInNewContext(readingHandler, {
-    readingCompleted: completed,
+test("multiple actions on one local day preserve previous study dates and count today once", () => {
+  let days = ["2026-09-04"];
+  const noteStudyDay = vm.runInNewContext(compile([
+    dateHelpers,
+    extract("const noteStudyDay =", "const hasCardSelection ="),
+    "noteStudyDay;",
+  ].join("\n")), {
     Date: class extends Date { constructor(...args) { super(...(args.length ? args : ["2026-09-05T12:00:00"])); } },
-    setReadingCompleted: (update) => { result.completed = [...update(result.completed)]; },
-    setReadingLast() {},
-    setStudyDays: (update) => { result.days = [...update(result.days)]; },
+    setStudyDays: (update) => { days = [...update(days)]; },
   });
-  return result;
-}
-
-test("adding a reading completion records study, but undoing an old mark does not", () => {
-  assert.deepEqual(markReading([]), { completed: ["r1"], days: ["2026-09-05"] });
-  assert.deepEqual(markReading(["r1"]), { completed: [], days: [] });
-  assert.deepEqual(markReading([], ["2026-09-05"]), { completed: ["r1"], days: ["2026-09-05"] });
+  noteStudyDay();
+  noteStudyDay();
+  assert.deepEqual(days, ["2026-09-04", "2026-09-05"]);
 });
 
 const percentageSource = page.match(/const percentFor = [^\n]+/)?.[0];

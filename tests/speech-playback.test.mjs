@@ -4,7 +4,6 @@ import test from "node:test";
 import ts from "typescript";
 
 const source = await readFile(new URL("../app/speech-playback.ts", import.meta.url), "utf8");
-const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
 const JavaScript = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 }).outputText;
@@ -106,16 +105,6 @@ test("a browser cancel failure cannot escape or start overlapping speech", () =>
 
   delete globalThis.window;
   delete globalThis.SpeechSynthesisUtterance;
-});
-
-test("reading controls expose play, pause, resume and stop actions", () => {
-  assert.match(page, /startSegmentedSpeech\(reading\.text, readingSpeechRate, noteStudyDay\)/);
-  assert.match(page, /READING_SPEECH_RATES/);
-  assert.match(page, /toggleSegmentedSpeech\(\)/);
-  assert.match(page, /暂停朗读/);
-  assert.match(page, /继续朗读/);
-  assert.match(page, /停止全文朗读/);
-  assert.match(page, /系统英文语音 · 自动分段/);
 });
 
 test("stopping paused reading clears the engine pause before the next word or article", () => {

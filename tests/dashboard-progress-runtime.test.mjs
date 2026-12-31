@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
+import { sentenceRanges } from "./learning-modules.mjs";
 
 const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
 const start = page.indexOf("  const renderHome =");
@@ -15,6 +16,7 @@ const homeCode = ts.transpileModule(page.slice(start, end) + "\nrenderHome();", 
 function renderHome(records = {}) {
   const changes = {};
   const context = {
+    TOTAL_SENTENCE_COUNT: sentenceRanges.TOTAL_SENTENCE_COUNT,
     React: { createElement: (type, props, ...children) => ({ type, props: props ?? {}, children: children.flat(Infinity) }) },
     words: Array.from({ length: 2809 }, (_, index) => ({ id: index + 1 })),
     studiedSet: new Set([...(records.mastered ?? []), ...(records.difficult ?? [])]),

@@ -36,7 +36,7 @@ git rev-list --left-right --count HEAD...origin/main
 ## 词句内容或备份校验异常
 
 - [NGSL 源数据](./app/ngsl-data.ts) 与 [公开词包](./public/data/) 由[同步脚本](./scripts/sync-ngsl-packs.mjs)在构建时校验。[word-data.ts](./app/word-data.ts) 还会合并[场景词条](./app/data.ts)与[显示修正](./app/word-corrections.ts)。排查词卡显示时需检查合并后的结果。
-- [句包加载](./app/sentence-data.ts) 会应用[显示校订](./app/sentence-corrections.ts)并加入[场景补充句](./app/sentence-curated.ts)。补充句按句长使用三段独立 ID，不能把句库总数当作最大 ID。修改内容时同步核对快照、备份校验和首页分母。
+- [句包加载](./app/sentence-data.ts) 会应用[显示校订](./app/sentence-corrections.ts)并加入[场景补充句](./app/sentence-curated.ts)。补充句按句长使用三段独立 ID。快照、备份校验和首页总数共用[句库 ID 范围](./app/sentence-ranges.ts)，修改时运行[句库边界测试](./tests/sentence-ranges.test.mjs)。
 - [备份校验](./app/backup-data.ts) 会检查可选字段、卡片归属、位置、评级及旧阅读 ID。若读取失败，优先在原页面重试。遇到[多窗口冲突](./app/storage-coordination.ts)或持续拒写时，先「导出本页备份」保存内存记录，再决定是否载入另一窗口的记录。持续拒写也可能阻止回滚。
 
 ## 卡片、语音与离线故障

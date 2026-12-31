@@ -1,15 +1,7 @@
-import type { SentenceBand, SentenceCategoryId, SentenceItem } from "./sentence-data";
+import type { SentenceItem } from "./sentence-data";
+import { SENTENCE_RANGES, type SentenceBand } from "./sentence-ranges";
 
-export const CURATED_SENTENCE_RANGES: Record<SentenceBand, readonly [number, number]> = {
-  short: [10001, 10115],
-  medium: [11001, 11110],
-  long: [12001, 12075],
-} as const;
-
-export const CURATED_SENTENCE_TOTAL = 300;
-export const TOTAL_SENTENCE_COUNT = 3000 + CURATED_SENTENCE_TOTAL;
-
-type CuratedSentenceSeed = readonly [SentenceCategoryId, string, string];
+type CuratedSentenceSeed = readonly [SentenceItem["category"], string, string];
 
 const SHORT_SEEDS: readonly CuratedSentenceSeed[] = [
   // Airport (30)
@@ -347,7 +339,8 @@ const LONG_SEEDS: readonly CuratedSentenceSeed[] = [
   ["help", "Thank you so much for stopping to help us find the pharmacy and translate what the pharmacist said.", "太感谢您停下来帮我们找到药店，还帮我们翻译药剂师的话。"],
 ];
 
-function buildCuratedPack(band: SentenceBand, startId: number, seeds: readonly CuratedSentenceSeed[]): SentenceItem[] {
+function buildCuratedPack(band: SentenceBand, seeds: readonly CuratedSentenceSeed[]): SentenceItem[] {
+  const startId = SENTENCE_RANGES[band].curatedFirst;
   return seeds.map(([category, text, translation], index) => ({
     id: startId + index,
     sourceId: 0,
@@ -363,26 +356,7 @@ function buildCuratedPack(band: SentenceBand, startId: number, seeds: readonly C
 }
 
 export const CURATED_SENTENCES: Record<1 | 2 | 3, readonly SentenceItem[]> = {
-  1: buildCuratedPack("short", CURATED_SENTENCE_RANGES.short[0], SHORT_SEEDS),
-  2: buildCuratedPack("medium", CURATED_SENTENCE_RANGES.medium[0], MEDIUM_SEEDS),
-  3: buildCuratedPack("long", CURATED_SENTENCE_RANGES.long[0], LONG_SEEDS),
+  1: buildCuratedPack("short", SHORT_SEEDS),
+  2: buildCuratedPack("medium", MEDIUM_SEEDS),
+  3: buildCuratedPack("long", LONG_SEEDS),
 };
-
-export function isCuratedSentenceId(id: number, band?: SentenceBand): boolean {
-  if (!Number.isInteger(id)) return false;
-  if (band) {
-    const [min, max] = CURATED_SENTENCE_RANGES[band];
-    return id >= min && id <= max;
-  }
-  return Object.values(CURATED_SENTENCE_RANGES).some(([min, max]) => id >= min && id <= max);
-}
-
-export function isValidSentenceId(id: number): boolean {
-  return Number.isInteger(id) && ((id >= 1 && id <= 3000) || isCuratedSentenceId(id));
-}
-
-export function isSentenceIdInBand(id: number, band: SentenceBand): boolean {
-  if (!Number.isInteger(id)) return false;
-  const [min, max] = band === "short" ? [1, 1000] : band === "medium" ? [1001, 2000] : [2001, 3000];
-  return (id >= min && id <= max) || isCuratedSentenceId(id, band);
-}

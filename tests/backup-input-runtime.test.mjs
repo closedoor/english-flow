@@ -3,11 +3,10 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
+import { backupApi, sentenceRanges } from "./learning-modules.mjs";
 
 const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
-const source = await readFile(new URL("../app/backup-data.ts", import.meta.url), "utf8");
 const compile = (source) => ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
-const backupApi = await import(`data:text/javascript;base64,${Buffer.from(compile(source)).toString("base64")}`);
 const sourceModule = async (name) => import(`data:text/javascript;base64,${Buffer.from(compile(await readFile(new URL(`../app/${name}.ts`, import.meta.url), "utf8"))).toString("base64")}`);
 const [{ curatedWords }, { corePatterns }, { readings }] = await Promise.all([
   sourceModule("data"), sourceModule("pattern-data"), sourceModule("reading-data"),
@@ -81,7 +80,7 @@ function chooser() {
     backupReadRequestRef: { current: null }, externalUpdateDetected: false, useCallback: (callback) => callback,
     BACKUP_MAX_BYTES: backupApi.BACKUP_MAX_BYTES,
     STORAGE_KEYS: keys, BACKUP_OPTIONAL_KEYS: optional, isLearningBackup: backupApi.isLearningBackup,
-    isBackupContentCompatible: backupApi.isBackupContentCompatible, STUDY_WORD_IDS, PATTERN_IDS, READING_IDS,
+    isBackupContentCompatible: backupApi.isBackupContentCompatible, isValidSentenceId: sentenceRanges.isValidSentenceId, STUDY_WORD_IDS, PATTERN_IDS, READING_IDS,
     setPendingBackup: (value) => { state.pending = value; },
     setResetProgressOpen: (value) => { state.reset = value; },
     setDiscardRequest: (value) => { state.discard = value; },

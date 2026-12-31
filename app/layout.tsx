@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { APP_BUILD_COMMIT } from "./version-utils";
+import { TOTAL_SENTENCE_COUNT } from "./sentence-ranges";
 
 const OFFICIAL_SITE = "https://english-flow-mwnn.onrender.com";
+const socialDescription = "高频词 · 日常长短句 · 看中文说英文";
 
 export const metadata: Metadata = {
   metadataBase: new URL(
@@ -15,10 +17,10 @@ export const metadata: Metadata = {
     "english-flow-build": APP_BUILD_COMMIT,
     viewport: "width=device-width, initial-scale=1, viewport-fit=cover",
   },
-  description: "用 NGSL 高频词和 3,000 组日常长短句，练习听懂、记住并主动说出英语。",
+  description: `用 NGSL 高频词和 ${TOTAL_SENTENCE_COUNT.toLocaleString("en-US")} 组英汉句练习听力与口语。`,
   openGraph: {
     title: "词流英语",
-    description: "高频词 · 日常长短句 · 看中文说英文",
+    description: socialDescription,
     url: "/",
     siteName: "词流英语",
     images: [{ url: "/og.png", width: 1731, height: 909, alt: "词流英语学习内容概览" }],
@@ -28,7 +30,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "词流英语",
-    description: "高频词 · 日常长短句 · 看中文说英文",
+    description: socialDescription,
     images: ["/og.png"],
   },
   manifest: "/manifest.webmanifest",

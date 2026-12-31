@@ -1,9 +1,9 @@
 import { CONTENT_REVISION, fetchJsonWithRecovery } from "./content-loader";
+import type { SceneId } from "./data";
 import { applySentenceDisplayCorrection } from "./sentence-corrections";
 import { CURATED_SENTENCES } from "./sentence-curated";
+import { SENTENCE_RANGES, type SentenceBand } from "./sentence-ranges";
 
-export type SentenceBand = "short" | "medium" | "long";
-export type SentenceCategoryId = "airport" | "hotel" | "cafe" | "restaurant" | "daily" | "travel" | "help" | "shopping";
 export type SentenceItem = {
   id: number;
   sourceId: number;
@@ -13,18 +13,18 @@ export type SentenceItem = {
   author: string;
   translationAuthor: string;
   length: SentenceBand;
-  category: SentenceCategoryId;
+  category: SceneId;
   adapted?: boolean;
   curated?: boolean;
 };
 
-type RawSentenceCategory = SentenceCategoryId | "food" | "social" | "work";
+type RawSentenceCategory = SceneId | "food" | "social" | "work";
 const RAW_SENTENCE_CATEGORIES = new Set<RawSentenceCategory>([
   "airport", "hotel", "cafe", "restaurant", "daily", "travel", "help", "shopping",
   "food", "social", "work",
 ]);
 
-function normalizeRawCategory(category: RawSentenceCategory): SentenceCategoryId {
+function normalizeRawCategory(category: RawSentenceCategory): SceneId {
   if (category === "food") return "restaurant";
   if (category === "social" || category === "work") return "daily";
   return category;
@@ -314,13 +314,13 @@ const SENTENCE_CORRECTIONS: Record<number, Partial<Pick<SentenceItem, "text" | "
 const sentencePackCache = new Map<number, Promise<SentenceItem[]>>();
 
 async function fetchSentencePack(pack: 1 | 2 | 3) {
-  const start = (pack - 1) * 1000 + 1;
   const expectedBand: SentenceBand = pack === 1 ? "short" : pack === 2 ? "medium" : "long";
+  const { first, last } = SENTENCE_RANGES[expectedBand];
   type RawSentenceItem = Omit<SentenceItem, "category"> & { category: RawSentenceCategory };
   const validate = (value: unknown): value is RawSentenceItem[] => Array.isArray(value)
-    && value.length === 1000
+    && value.length === last - first + 1
     && value.every((item, index) => item && typeof item === "object"
-      && (item as RawSentenceItem).id === start + index
+      && (item as RawSentenceItem).id === first + index
       && (item as RawSentenceItem).length === expectedBand
       && typeof (item as RawSentenceItem).text === "string"
       && (item as RawSentenceItem).text.trim().length > 0

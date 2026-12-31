@@ -13,7 +13,7 @@ const compile = (source) => ts.transpileModule(source, {
 const session = await import(`data:text/javascript;base64,${Buffer.from(compile(helpers)).toString("base64")}`);
 const extract = (start, end) => page.slice(page.indexOf(start), page.indexOf(end, page.indexOf(start)));
 const dates = extract("function localDateKey", "function isValidStudyDate");
-const keyboardGuard = extract("function preventRepeatedButtonActivation", "function readingWordCount");
+const keyboardGuard = extract("function preventRepeatedButtonActivation", "function cleanStoredWordIds");
 assert.ok(keyboardGuard, "the actual repeated-key activation guard is available to the rendered review buttons");
 const renderCode = compile(`${keyboardGuard}\n${dates}\n${extract("const renderReview =", "const renderProgress =")}\nrenderReview();`);
 const ratingCode = compile(`${extract("const releaseReviewActionLock =", "const rememberReviewAction =")}\n${extract("const rateReview =", "const markWordbookMastered =")}\nrateReview;`);
@@ -38,8 +38,8 @@ function render({ schedule = {}, stage, history = true } = {}) {
     nextReviewDue: session.nextScheduledReview(schedule, now), todayKey: "2026-09-05",
     reviewHeadingRef: {}, reviewAnswerRef: {}, commonHeader: () => null,
     highlightedExample: () => "An example sentence.", reviewActionLock: { current: false }, reviewActionReleaseRef: { current: null },
-    noteStudyDay() {}, rememberReviewAction() {}, saveMastered() {}, saveDifficult() {}, setReviewIndex() {}, setReviewRevealedWordId() {},
-    saveSchedule(update) { writes.push(update(schedule)); },
+    noteStudyDay() {}, rememberReviewAction() {}, setMastered() {}, setDifficult() {}, setReviewIndex() {}, setReviewRevealedWordId() {},
+    setSchedule(update) { writes.push(update(schedule)); },
     DAY: day, REVIEW_AGAIN_DELAY: 600_000, window: { setTimeout() { return 1; }, clearTimeout() {} },
     Date: class extends Date { static now() { return now; } },
     React: { createElement: (tag, props, ...children) => ({ tag, props: props ?? {}, children }) },

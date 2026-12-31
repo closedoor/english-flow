@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
+import { sentenceRanges } from "./learning-modules.mjs";
 
 const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
 const compile = (source) => ts.transpileModule(source, {
@@ -28,13 +29,13 @@ visit(ast);
 assert.ok(wordEffect);
 assert.ok(sentenceEffect);
 const actions = [
-  "saveMastered", "saveDifficult", "saveSchedule", "saveSessionPreferences", "selectPath", "noteStudyDay", "markMastered", "addDifficult",
+  "saveSessionPreferences", "selectPath", "noteStudyDay", "markMastered", "addDifficult",
   "playAutomaticWordExample", "resumeWordSession", "startSession", "startSingleWord", "finishCard", "moveCard", "retryDifficultWords", "retryMissedWords",
   "finishOpeningLearningSetup", "openLearningSetup", "returnToWordLibrary", "confirmDiscardSession",
   "markSentenceSeen", "playAutomaticSentenceExample", "beginSentenceSession", "startSentenceSession", "resumeSentenceSession",
   "restoreSentenceSetupPreferences", "moveSentence", "finishSentenceCard", "retryDifficultSentences",
 ];
-const helpers = ["sessionPayloadMatches", "localDateKey", "cleanSentenceIds", "isSentenceBand", "isSentenceCategory", "isSentenceLearningMode", "cleanSentenceSession", "isLearnPath", "cleanActiveSession"];
+const helpers = ["sessionPayloadMatches", "localDateKey", "cleanSentenceIds", "isSentenceCategory", "isSentenceLearningMode", "cleanSentenceSession", "isLearnPath", "cleanActiveSession"];
 const source = compile(`${helpers.map((name) => {
   assert.ok(declarations.has(name), `missing real helper ${name}`);
   return declarations.get(name);
@@ -65,6 +66,7 @@ function runtime(patch = {}, stored = {}) {
   const wordResume = { current: saved.has("word") ? JSON.parse(saved.get("word")) : null };
   const sentenceResume = { current: saved.has("sentence") ? JSON.parse(saved.get("sentence")) : null };
   const context = vm.createContext({
+    ...sentenceRanges,
     ...sessions, Date, DAY: 86_400_000, ACTIVE_SESSION_TTL: 30 * 86_400_000,
     words, scenePacks: { airport: words.slice(45, 75) }, STUDY_WORD_IDS: new Set(words.map((word) => word.id)), STUDY_WORD_BY_ID: new Map(words.map((word) => [word.id, word])),
     scenes: ["daily", "restaurant", "airport", "hotel", "shopping"].map((id) => ({ id })),
@@ -352,10 +354,26 @@ for (const mode of ["bilingual", "speak"]) test(`${mode} sentence learning passe
   assert.equal(app.speech.filter((event) => event.kind === "sentence").length > 0, mode === "bilingual");
 });
 
+test("a new course covers the full range with unseen words first and preserved preferences", () => {
+  const app = runtime({ mastered: [1], difficult: [2], schedule: { 3: { due: 42, stage: 1 } }, count: 20, mode: "test" });
+  app.invoke("startSession");
+  const snapshot = app.snapshot("word");
+  assert.equal(snapshot.continuous, true);
+  assert.equal(snapshot.mode, "free");
+  assert.deepEqual(snapshot.wordIds, [...app.words.slice(3).map(word => word.id), 2, 3, 1]);
+  assert.equal(app.state.preferences.count, 20);
+  assert.equal(app.snapshot("rotation").word, 1);
+});
+
 test("unchanged legacy free groups resume their original ten or twenty IDs and ratings", () => {
   for (const count of [10, 20]) {
-    const app = runtime();
-    app.invoke("startSession", "frequency", "free", count);
+    const wordIds = Array.from({ length: count }, (_, index) => index + 1);
+    const savedGroup = { version: 1, updatedAt: Date.now(), path: "frequency", mode: "free",
+      stage: "cards", wordIds, index: 0, ratings: {} };
+    const app = runtime({ count: count === 10 ? 20 : 10 }, { word: JSON.stringify(savedGroup) });
+    app.invoke("startSession");
+    assert.deepEqual(app.snapshot("word").wordIds, wordIds);
+    assert.equal(app.saved.has("rotation"), false);
     app.invoke("moveCard", 1);
     app.invoke("finishCard", false);
     const before = app.saved.get("word");

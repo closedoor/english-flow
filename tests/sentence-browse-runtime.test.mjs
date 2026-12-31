@@ -72,7 +72,7 @@ function harness(patch = {}) {
     sentenceContinuous: false, sentenceSessionReview: false, sentenceSessionKind: undefined, wordContinuous: false,
     sentenceIndex: 0, sentenceSessionIds: [], sentenceRatings: {}, sentenceTranslationOpen: false,
     index: 0, learnStage: "setup", patternDrillIndex: 0, patternIndex: 0, patternStage: "setup",
-    quizIndex: 0, readingId: null, readingLevel: "A1", readingNavigation: 0, reviewIndex: 0, reviewView: "due",
+    quizIndex: 0, reviewIndex: 0, reviewView: "due",
     librarySearch: "word", libraryBand: 1, libraryLimit: 72, sessionWords: [], sessionMode: "test", sessionPath: "frequency",
     cardRatings: {}, quizAnswer: "", quizFeedback: null, quizResults: [], path: "frequency", mode: "test", count: 10, wordSessionKind: "group",
     mastered: [], difficult: [], schedule: {}, discardRequest: null,
@@ -129,7 +129,7 @@ function harness(patch = {}) {
     band: state.sentenceBand, category: state.sentenceCategory, count: state.sentenceCount, mode: state.sentenceMode,
   } };
   const context = vm.createContext({
-    window, document, sentenceBrowserRef, sentenceBrowserPresentationRef, sentenceBrowserOriginRef, sentenceSetupPreferencesRef, patternSetupCategoryRef: { current: "travel" }, readingPositionRef: { current: new Map() }, readingPositionReadyRef: { current: false },
+    window, document, sentenceBrowserRef, sentenceBrowserPresentationRef, sentenceBrowserOriginRef, sentenceSetupPreferencesRef, patternSetupCategoryRef: { current: "travel" },
     words, wordBrowserRef, wordBrowserOriginRef, wordBrowserReturnRef,
     playAutomaticWordExample() {},
     playAutomaticSentenceExample() {},
@@ -160,6 +160,8 @@ function harness(patch = {}) {
     Object.assign(state, patch);
     Object.assign(context, state);
     context.hasSentenceKeyword = vm.runInContext(javascript(`(${initializers.get("hasSentenceKeyword").getText(ast)})`), context);
+    context.sentenceSavedSet = new Set(state.sentenceSaved);
+    context.sentenceDifficultSet = new Set(state.sentenceDifficult);
     const filtered = vm.runInContext(javascript(`(${filteredCallback})()`), context);
     visibleIds = new Set(filtered.slice(0, state.sentenceResultLimit).map((item) => item.id));
     const sentenceMounted = state.tab === "sentences" && state.sentenceStage === "setup";

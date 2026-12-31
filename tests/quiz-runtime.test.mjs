@@ -13,7 +13,7 @@ const { normalizeQuizAnswer } = await import(`data:text/javascript;base64,${Buff
 const extract = (start, end) => page.slice(page.indexOf(start), page.indexOf(end, page.indexOf(start)));
 const handlers = ts.transpileModule([
   extract("function localDateKey", "function isValidStudyDate"),
-  extract("const noteStudyDay =", "const openReading ="),
+  extract("const noteStudyDay =", "const hasCardSelection ="),
   extract("const checkQuiz =", "const nextQuiz ="),
   "checkQuiz();",
 ].join("\n"), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;

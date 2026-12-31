@@ -3,13 +3,14 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
+import { backupApi as backups, sentenceRanges } from "./learning-modules.mjs";
 
 const compile = (source) => ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 }).outputText;
 const load = async (path) => import(`data:text/javascript;base64,${Buffer.from(compile(await readFile(new URL(path, import.meta.url), "utf8"))).toString("base64")}`);
-const [sessions, backups, page] = await Promise.all([
-  load("../app/session-utils.ts"), load("../app/backup-data.ts"), readFile(new URL("../app/page.tsx", import.meta.url), "utf8"),
+const [sessions, page] = await Promise.all([
+  load("../app/session-utils.ts"), readFile(new URL("../app/page.tsx", import.meta.url), "utf8"),
 ]);
 const storage = Object.fromEntries([...page.slice(page.indexOf("const STORAGE ="), page.indexOf("type StorageKey")).matchAll(/(\w+): "(wordflow-[^"]+)"/g)].map((match) => [match[1], match[2]]));
 const keys = Object.values(storage);
@@ -29,12 +30,12 @@ const sentenceSnapshot = (patch = {}) => ({
 
 const ast = ts.createSourceFile("page.tsx", page, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const declarations = new Map(ast.statements.filter(ts.isFunctionDeclaration).map((node) => [node.name?.text, node.getText(ast)]));
-const helpers = ["cleanSentenceIds", "isSentenceBand", "isSentenceCategory", "isSentenceLearningMode", "cleanSentenceSession", "cleanPatternIds", "isPatternCategory", "cleanPatternSession", "isLearnPath", "cleanActiveSession"];
+const helpers = ["cleanSentenceIds", "isSentenceCategory", "isSentenceLearningMode", "cleanSentenceSession", "cleanPatternIds", "isPatternCategory", "cleanPatternSession", "isLearnPath", "cleanActiveSession"];
 const cleaners = vm.runInNewContext(compile(`${helpers.map((name) => {
   assert.ok(declarations.has(name), `missing real session helper ${name}`);
   return declarations.get(name);
 }).join("\n")}\n({ cleanSentenceSession, cleanPatternSession, cleanActiveSession });`), {
-  ...sessions, patternCategories: [{ id: "all" }], PATTERN_IDS: new Set(["p01", "p02", "p03"]), STUDY_WORD_IDS: new Set([...Array.from({ length: 2809 }, (_, index) => index + 1), 10003, 10049]),
+  ...sessions, ...sentenceRanges, patternCategories: [{ id: "all" }], PATTERN_IDS: new Set(["p01", "p02", "p03"]), STUDY_WORD_IDS: new Set([...Array.from({ length: 2809 }, (_, index) => index + 1), 10003, 10049]),
   DAY: 86_400_000, ACTIVE_SESSION_TTL: 30 * 86_400_000, Date,
   scenes: ["airport", "hotel", "cafe", "restaurant", "daily", "travel", "help", "shopping"].map((id) => ({ id })),
   sentenceCategories: ["all", "airport", "hotel", "cafe", "restaurant", "daily", "travel", "help", "shopping"].map((id) => ({ id })),

@@ -128,10 +128,10 @@ test("a completed word session clears only its unfinished snapshot", () => {
 test("normal word start uses the selected range and free continuous learning", () => {
   assert.doesNotMatch(page, /startSession\("frequency",\s*"test",\s*10\)/);
   const start = region("  const startSession =", "  const startSingleWord =");
-  assert.match(start, /const selectedPath = pathOverride \?\? path/);
-  assert.match(start, /const selectedMode = modeOverride \?\? "free"/);
-  assert.match(start, /const continuous = modeOverride === undefined && countOverride === undefined/);
-  assert.match(start, /continuous \? selectContinuousSession/);
+  assert.match(start, /selectedPath: LearnPath = path/);
+  assert.match(start, /setSessionMode\("free"\)/);
+  assert.match(start, /setWordContinuous\(true\)/);
+  assert.match(start, /selectContinuousSession\(/);
 });
 
 test("an ongoing session resumes instead of being silently overwritten", () => {
@@ -170,16 +170,6 @@ test("browsing one library word does not replace the saved learning path", () =>
   assert.match(page, /path: sessionPath/);
 });
 
-test("new NGSL words advance before difficult and completed words", () => {
-  const startSession = page.split("const startSession", 2)[1].split("const startSingleWord", 1)[0];
-  assert.match(startSession, /const unseen =/);
-  assert.match(startSession, /const needsReview =/);
-  assert.match(startSession, /const completed =/);
-  assert.match(startSession, /\[unseen, needsReview, completed\]\.reduce/);
-  assert.match(startSession, /groupIndex === 0 \? group\.slice\(0, remaining\) : takeRotatedSpread/);
-  assert.match(startSession, /practiceRotationRef\.current\.word/);
-});
-
 test("fast repeated taps cannot rate multiple cards or quiz answers", () => {
   assert.match(page, /if \(!acceptSessionRating\(cardActionLock, sessionWords\)\) return/);
   assert.match(page, /if \(quizActionLock\.current\.submitted >= quizIndex\) return/);
@@ -191,7 +181,7 @@ test("fast repeated taps cannot rate multiple cards or quiz answers", () => {
 test("major screen transitions return to the top", () => {
   // The browsing-return branch restores its previous position; ordinary views still start at the top.
   assert.match(page, /else \{\s+window\.scrollTo\(\{ top: 0, left: 0, behavior: "auto" \}\)/);
-  assert.match(page, /\[hydrated, index, learnStage, patternDrillIndex, patternIndex, patternStage, quizIndex, readingId, readingLevel, readingNavigation, reviewIndex, reviewView, sentenceIndex, sentenceSection, sentenceStage, tab\]/);
+  assert.match(page, /\[hydrated, index, learnStage, patternDrillIndex, patternIndex, patternStage, quizIndex, reviewIndex, reviewView, sentenceIndex, sentenceSection, sentenceStage, tab\]/);
 });
 
 test("the simplified home separates counts and percentages and preserves phone text scaling", () => {
@@ -211,15 +201,37 @@ test("session choices persist across reloads", () => {
 
 test("wrong and difficult words are removed from mastered progress", () => {
   const addDifficult = page.split("const addDifficult", 2)[1].split("const markMastered", 1)[0];
-  assert.match(addDifficult, /saveMastered\(\(currentMastered\) => currentMastered\.filter/);
-  assert.match(addDifficult, /saveDifficult/);
+  assert.match(addDifficult, /setMastered\(\(currentMastered\) => currentMastered\.filter/);
+  assert.match(addDifficult, /setDifficult/);
 });
 
-test("rapid local updates compose instead of overwriting one another", () => {
-  assert.match(page, /setMastered\(\(current\) => typeof update === "function" \? update\(current\) : update\)/);
-  assert.match(page, /setDifficult\(\(current\) => typeof update === "function" \? update\(current\) : update\)/);
-  assert.match(page, /setSchedule\(\(current\) => typeof update === "function" \? update\(current\) : update\)/);
-  assert.match(page, /setStudyDays\(\(current\) => current\.includes\(today\)/);
+test("batched ratings retain the latest decision, prior schedule and one study day", async () => {
+  const session = await readFile(new URL("../app/session-utils.ts", import.meta.url), "utf8");
+  const { scheduleMasteredWord } = await import(`data:text/javascript;base64,${Buffer.from(compile(session)).toString("base64")}`);
+  const updates = [];
+  const state = { mastered: [9], difficult: [], schedule: { 9: { stage: 3, due: 50 } }, days: [] };
+  const setter = key => update => updates.push(() => { state[key] = update(state[key]); });
+  const actions = vm.runInNewContext(compile([
+    region("  const addDifficult =", "  const playAutomaticWordExample ="),
+    region("  const noteStudyDay =", "  const hasCardSelection ="),
+    "({ addDifficult, markMastered, noteStudyDay })",
+  ].join("\n")), {
+    scheduleMasteredWord, DAY: 86_400_000, localDateKey: () => "2026-10-01",
+    setMastered: setter("mastered"), setDifficult: setter("difficult"),
+    setSchedule: setter("schedule"), setStudyDays: setter("days"),
+  });
+  actions.addDifficult(1);
+  actions.noteStudyDay();
+  actions.addDifficult(2);
+  actions.markMastered(1);
+  actions.noteStudyDay();
+  for (const apply of updates) apply();
+  assert.deepEqual([...state.mastered], [9, 1]);
+  assert.deepEqual([...state.difficult], [2]);
+  assert.deepEqual([...state.days], ["2026-10-01"]);
+  assert.equal(state.schedule[1].stage, 1);
+  assert.equal(state.schedule[2].stage, 0);
+  assert.deepEqual(state.schedule[9], { stage: 3, due: 50 });
 });
 
 test("forgotten reviews wait before returning to the due queue", () => {
@@ -254,8 +266,7 @@ test("stored progress is cleaned and difficult words take priority", () => {
 test("swiping ahead cannot finish a session before every card is rated", () => {
   const finishCard = page.split("const finishCard", 2)[1].split("const moveCard", 1)[0];
   assert.match(finishCard, /const nextRatings/);
-  assert.match(finishCard, /sessionWords\.findIndex\(\(word, wordIndex\) => wordIndex > index && !nextRatings\[word\.id\]\)/);
-  assert.match(finishCard, /sessionWords\.findIndex\(\(word\) => !nextRatings\[word\.id\]\)/);
+  assert.match(finishCard, /nextUnratedIndex\(sessionWords, index, nextRatings\)/);
   assert.doesNotMatch(finishCard, /index < sessionWords\.length - 1/);
 });
 
@@ -283,20 +294,13 @@ test("a study day starts after real learning activity", () => {
   assert.doesNotMatch(startSession, /noteStudyDay/);
   assert.doesNotMatch(startSingleWord, /noteStudyDay/);
   assert.match(finishCard, /noteStudyDay/);
-  const openReading = page.split("const openReading", 2)[1].split("const toggleReadingCompleted", 1)[0];
-  assert.match(openReading, /setReadingId\(reading\.id\)/);
-  assert.doesNotMatch(openReading, /noteStudyDay\(\)/);
-  const renderRead = page.split("const renderRead", 2)[1].split("const renderReview", 1)[0];
-  assert.match(renderRead, /onClick=\{\(\) => \{ noteStudyDay\(\); setReadingAnswers/);
-  const controlReadingSpeech = page.split("const controlReadingSpeech", 2)[1].split("const exportLearningBackup", 1)[0];
-  assert.match(controlReadingSpeech, /startSegmentedSpeech\(reading\.text, readingSpeechRate, noteStudyDay\)/);
+  assert.doesNotMatch(region("  const beginSentenceSession =", "  const finishSentenceCard ="), /noteStudyDay/);
+  assert.match(region("  const finishSentenceCard =", "  const moveSentence ="), /noteStudyDay\(\)/);
 });
 
-test("library and reading edge states have explicit behavior", () => {
+test("the word library clears searches on band changes and explains empty results", () => {
   assert.match(page, /setLibraryBand\(band\); setLibrarySearch\(""\)/);
   assert.match(page, /没有找到相关词汇，请换一个关键词/);
-  assert.match(page, /disabled=\{!match \|\| isSaved\}/);
-  assert.match(page, /✓ 已加入/);
 });
 
 test("corrupt or unavailable Safari storage cannot break learning", () => {
@@ -364,7 +368,7 @@ test("example highlighting does not match letters inside another word", () => {
 test("selection controls expose their state to assistive technology", () => {
   assert.match(page, /aria-pressed=\{path === "frequency"\}/);
   assert.match(page, /aria-pressed=\{sentenceSection === "library" && sentenceMode === "bilingual"\}/);
-  assert.match(page, /aria-pressed=\{readingLevel === level\}/);
+  assert.match(page, /aria-pressed=\{sentenceBand === band\}/);
   assert.match(page, /aria-current=\{tab === item\.id \|\| \(item\.id === "home" && \(tab === "review" \|\| tab === "progress"\)\) \? "page" : undefined\}/);
   assert.match(page, /role="dialog" aria-modal="true"/);
   assert.match(page, /event\.key !== "Tab"/);
@@ -374,7 +378,6 @@ test("selection controls expose their state to assistive technology", () => {
 test("English learning content is announced with the correct language", () => {
   assert.match(page, /<h2 lang="en" className=\{current\.word\.length/);
   assert.match(page, /<p lang="en" className="sentence-english">/);
-  assert.match(page, /<div lang="en" className="reading-text">/);
   assert.match(page, /<input lang="en" ref=\{quizInputRef\}/);
   assert.match(styles, /@media\(prefers-reduced-motion:reduce\)/);
   assert.match(page, /<span aria-hidden="true">\{item\.icon\}<\/span>/);
