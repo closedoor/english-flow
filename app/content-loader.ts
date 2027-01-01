@@ -42,8 +42,15 @@ function cacheRevision(cacheName: string) {
   return cacheName.startsWith(CONTENT_CACHE_PREFIX) ? cacheName.slice(CONTENT_CACHE_PREFIX.length) : "";
 }
 
+// In some restricted contexts the getter itself throws, before open() or
+// match() can return a promise. Check again at write time in case access changed.
+function availableCaches(): CacheStorage | undefined {
+  try { return globalThis.caches; } catch { return undefined; }
+}
+
 async function currentCachedJson<T>(url: string, validate: JsonValidator<T>) {
-  if (typeof caches === "undefined") return null;
+  const caches = availableCaches();
+  if (!caches) return null;
   try {
     const cache = await caches.open(CONTENT_CACHE_NAME);
     const saved = await cache.match(url);
@@ -62,7 +69,8 @@ async function currentCachedJson<T>(url: string, validate: JsonValidator<T>) {
 }
 
 async function legacyCachedJson<T>(url: string, validate: JsonValidator<T>) {
-  if (typeof caches === "undefined") return null;
+  const caches = availableCaches();
+  if (!caches) return null;
   const unversionedUrl = url.replace(/[?#].*$/, "");
   // Read the old unversioned shell independently: stalled enumeration must
   // not hide it. Both branches start together and share the same time budget.
@@ -96,7 +104,8 @@ async function legacyCachedJson<T>(url: string, validate: JsonValidator<T>) {
 }
 
 async function rememberResponse(url: string, response: Response) {
-  if (typeof caches === "undefined") {
+  const caches = availableCaches();
+  if (!caches) {
     window.dispatchEvent?.(new Event(OFFLINE_CACHE_ERROR_EVENT));
     return false;
   }

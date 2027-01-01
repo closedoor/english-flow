@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 import os from 'node:os';
 import { settleLearningStorage } from './storage-settlement-checks.mjs';
+import { checkStartupAccess, startupCases } from './startup-access-checks.mjs';
 
 if (!process.env.PLAYWRIGHT_MODULE) throw new Error('Set PLAYWRIGHT_MODULE; see TESTING.md.');
 const playwright = await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE).href);
@@ -249,6 +250,15 @@ for (const engine of ['chromium', 'webkit']) {
     assert.deepEqual(otherErrors, [], 'The real saving page has no uncaught browser error');
     await other.close();
   });
+  for (const name of startupCases) {
+    try {
+      await checkStartupAccess(browser, origin, name);
+      results.push({ engine, name, status: 'PASS' });
+    } catch (error) {
+      results.push({ engine, name, status: 'FAIL', error: String(error) });
+    }
+    console.log(JSON.stringify(results.at(-1)));
+  }
   await browser.close();
 }
 

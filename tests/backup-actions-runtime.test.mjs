@@ -238,6 +238,7 @@ test("successful reset clears progress and reports completion while retaining bo
   ]));
   assert.ok(calls.some(([name, value]) => name === "setMastered" && value.length === 0));
   assert.ok(calls.some(([name, value]) => name === "setStudyDays" && value.length === 0));
+  assert.equal(current.storageWriteError, false, "a fully saved reset clears an obsolete warning");
   assert.equal(calls.find(([name]) => name === "setBackupNotice")?.[1].kind, "success");
   assert.equal(current.activeSessionResumeSnapshotRef.current, null);
   assert.equal(current.sentenceResumeSnapshotRef.current, null);

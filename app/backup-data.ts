@@ -8,9 +8,16 @@ type WritableStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 // Finish all reads before hydration is allowed to normalize or save anything.
 // A blocked read is different from a genuinely missing learning record.
-export function readLearningStorage(storage: ReadableStorage, keys: readonly string[]): ReadableStorage {
+export function readLearningStorage(storage: ReadableStorage, keys: readonly string[]) {
   const values = new Map(keys.map((key) => [key, storage.getItem(key)]));
-  return { getItem: (key) => values.get(key) ?? null };
+  // Missing keys may use defaults. A truncated value must survive those same
+  // defaults until the learner explicitly restores or resets that record.
+  const unreadableKeys = new Set<string>();
+  for (const [key, raw] of values) {
+    if (raw === null) continue;
+    try { JSON.parse(raw); } catch { unreadableKeys.add(key); }
+  }
+  return { getItem: (key: string) => values.get(key) ?? null, unreadableKeys };
 }
 
 export type LearningBackup<Key extends string = string> = {

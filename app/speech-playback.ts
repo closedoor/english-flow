@@ -143,7 +143,13 @@ export function splitSpeechText(text: string, maximumCharacters = 160) {
 }
 
 export function isSpeechSupported() {
-  return typeof window !== "undefined" && "speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined";
+  try {
+    return typeof window !== "undefined" && typeof window.speechSynthesis?.speak === "function"
+      && typeof SpeechSynthesisUtterance === "function";
+  } catch {
+    // The API can exist on window while browser policy denies access to it.
+    return false;
+  }
 }
 
 export function stopSpeech() {
@@ -158,7 +164,7 @@ export function stopSpeech() {
   activeUtterance = null;
   activeUtteranceStarted = false;
   let stopped = true;
-  if (isSpeechSupported()) {
+  if (hadActiveUtterance || isSpeechSupported()) {
     try {
       // Older WebKit can apply cancel() to speech queued immediately afterward.
       // Do not cancel a native queue which is already confirmed empty.
@@ -187,9 +193,12 @@ export function stopSpeech() {
 function queueUtterance(run: number, text: string, rate: number, language: string,
   onStart: () => void, onEnd: () => void, onFailure: (error: string) => void,
   recovery = { used: false }, usePlatformVoice = usesPlatformVoice(language)) {
-  if (!isSpeechSupported() || run !== playbackRun) return false;
+  if (run !== playbackRun) return false;
   let utterance: SpeechSynthesisUtterance;
   try {
+    // Permission can change between repetitions or while waiting to retry.
+    // Route this through the same failure callback as a rejected constructor.
+    if (!isSpeechSupported()) throw new Error("Speech is unavailable");
     utterance = createUtterance(text, rate, language, usePlatformVoice);
   } catch {
     diagnostic = { ...diagnostic, language };
@@ -274,10 +283,17 @@ function queueUtterance(run: number, text: string, rate: number, language: strin
     const checkNativeQueue = () => {
       recoveryTimer = null;
       if (!current() || activeUtteranceStarted || playbackState === "paused") return;
-      const engine = window.speechSynthesis;
-      if (engine.speaking === false && engine.pending === false) {
+      let speaking, pending;
+      try {
+        ({ speaking, pending } = window.speechSynthesis);
+      } catch {
+        // Missing status is not proof that the utterance vanished. Keep the
+        // normal start callback and startup deadline in charge.
+        return;
+      }
+      if (speaking === false && pending === false) {
         recover(usePlatformVoice);
-      } else if (typeof engine.speaking === "boolean" && typeof engine.pending === "boolean") {
+      } else if (typeof speaking === "boolean" && typeof pending === "boolean") {
         // A native cancel may finish after the first check. The existing
         // eight-second startup deadline bounds these checks as well.
         recoveryTimer = setTimeout(checkNativeQueue, 250);
@@ -300,8 +316,7 @@ function queueUtterance(run: number, text: string, rate: number, language: strin
 }
 
 export function speak(text: string, rate = 0.82) {
-  if (!isSpeechSupported() || !text.trim()) return false;
-  if (!stopSpeech()) return false;
+  if (!text.trim() || !stopSpeech() || !isSpeechSupported()) return false;
   emitPlaybackState("loading");
   const queued = queueUtterance(
     playbackRun,
@@ -323,12 +338,12 @@ export function speak(text: string, rate = 0.82) {
 // learner can explicitly try the other voice route when native callbacks claim
 // playback but the speaker remains silent. The choice lasts only this visit.
 export function testSpeech(language: "en-US" | "zh-CN", alternate = false) {
+  if (!stopSpeech()) return false;
   if (!isSpeechSupported()) {
     diagnostic = { ...diagnostic, language };
     reportSpeech("failed", undefined, "unsupported");
     return false;
   }
-  if (!stopSpeech()) return false;
   diagnostic = { ...diagnostic, language };
   if (alternate) {
     if (usesPlatformVoice(language) && !preferredVoice(language)) {
@@ -344,7 +359,7 @@ export function testSpeech(language: "en-US" | "zh-CN", alternate = false) {
 }
 
 function playCurrentSegment(run: number) {
-  if (!isSpeechSupported() || run !== playbackRun || playbackState === "idle") return false;
+  if (run !== playbackRun || playbackState === "idle") return false;
   const text = playbackSegments[playbackIndex];
   if (!text) {
     stopSpeech();
@@ -368,10 +383,8 @@ function playCurrentSegment(run: number) {
 }
 
 export function startSegmentedSpeech(text: string, rate = 0.74, onStart?: () => void) {
-  if (!isSpeechSupported()) return false;
   const segments = splitSpeechText(text);
-  if (!segments.length) return false;
-  if (!stopSpeech()) return false;
+  if (!segments.length || !stopSpeech() || !isSpeechSupported()) return false;
   playbackSegments = segments;
   playbackIndex = 0;
   playbackRate = rate;
@@ -385,8 +398,8 @@ export function startSegmentedSpeech(text: string, rate = 0.74, onStart?: () => 
 // never on an estimated reading duration. The shared run token means every
 // existing stop/manual-speech action also cancels all remaining repetitions.
 export function startRepeatedSpeech(text: string, repetitions = 3, rate = 0.82) {
-  if (!isSpeechSupported() || !text.trim() || !Number.isInteger(repetitions) || repetitions < 1 || repetitions > 10) return false;
-  if (!stopSpeech()) return false;
+  if (!text.trim() || !Number.isInteger(repetitions) || repetitions < 1 || repetitions > 10) return false;
+  if (!stopSpeech() || !isSpeechSupported()) return false;
   playbackSegments = Array.from({ length: repetitions }, () => text.trim());
   playbackIndex = 0;
   playbackRate = rate;
@@ -397,8 +410,8 @@ export function startRepeatedSpeech(text: string, repetitions = 3, rate = 0.82) 
 // One shared cancellation token owns all four utterances. Never estimate
 // duration or route Chinese through the selected English voice.
 export function startBilingualSentenceSpeech(english: string, chinese: string) {
-  if (!isSpeechSupported() || !english.trim() || !chinese.trim()) return false;
-  if (!stopSpeech()) return false;
+  if (!english.trim() || !chinese.trim()) return false;
+  if (!stopSpeech() || !isSpeechSupported()) return false;
   playbackSegments = [english.trim(), english.trim(), english.trim(), chinese.trim()];
   playbackLanguages = ["en-US", "en-US", "en-US", "zh-CN"];
   playbackRates = [0.76, 0.76, 0.76, 0.88];

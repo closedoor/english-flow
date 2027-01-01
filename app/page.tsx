@@ -130,14 +130,19 @@ const sentenceCategories: { id: SentenceCategory; label: string }[] = [
 ];
 
 function cacheLoadedPageAssets() {
-  if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
-  const documentUrls = [...document.querySelectorAll<HTMLScriptElement | HTMLLinkElement>('script[src], link[rel="stylesheet"][href], link[rel="preload"][href]')]
-    .map((element) => element instanceof HTMLScriptElement ? element.src : element.href)
-    .filter((url) => { try { return new URL(url, location.href).origin === location.origin; } catch { return false; } });
-  const resourceUrls = performance.getEntriesByType("resource").map((entry) => entry.name)
-    .filter((url) => { try { return new URL(url, location.href).origin === location.origin; } catch { return false; } });
-  const urls = [...new Set([...documentUrls, ...resourceUrls])];
-  navigator.serviceWorker.ready.then((registration) => registration.active?.postMessage({ type: "CACHE_URLS", urls })).catch(() => undefined);
+  if (typeof window === "undefined") return;
+  try {
+    const documentUrls = [...document.querySelectorAll<HTMLScriptElement | HTMLLinkElement>('script[src], link[rel="stylesheet"][href], link[rel="preload"][href]')]
+      .map((element) => element instanceof HTMLScriptElement ? element.src : element.href)
+      .filter((url) => { try { return new URL(url, location.href).origin === location.origin; } catch { return false; } });
+    const resourceUrls = performance.getEntriesByType("resource").map((entry) => entry.name)
+      .filter((url) => { try { return new URL(url, location.href).origin === location.origin; } catch { return false; } });
+    const urls = [...new Set([...documentUrls, ...resourceUrls])];
+    navigator.serviceWorker.ready.then((registration) => registration.active?.postMessage({ type: "CACHE_URLS", urls })).catch(() => undefined);
+  } catch {
+    // Access can be revoked between registration and controllerchange.
+    window.dispatchEvent(new Event(OFFLINE_CACHE_ERROR_EVENT));
+  }
 }
 
 function readJson<T>(key: string, fallback: T, storage?: Pick<Storage, "getItem">): T {
@@ -492,7 +497,7 @@ export default function Home() {
   const [backupNotice, setBackupNotice] = useState<BackupNotice | null>(null);
   const [backupBusy, setBackupBusy] = useState<"read" | "export" | "restore" | "reset" | null>(null);
   const [networkOnline, setNetworkOnline] = useState(true);
-  const [storageWriteError, setStorageWriteError] = useState(false);
+  const [storageWriteError, setStorageWriteError] = useState<boolean | "unreadable">(false);
   const [storageReadError, setStorageReadError] = useState(false);
   const [storageReadAttempt, setStorageReadAttempt] = useState(0);
   const [offlineCacheWriteError, setOfflineCacheWriteError] = useState(false);
@@ -731,10 +736,17 @@ export default function Home() {
   }, [sentenceLoadError, wordDataLoadError]);
 
   useEffect(() => {
-    if (!("serviceWorker" in navigator)) return;
-    navigator.serviceWorker.addEventListener("controllerchange", cacheLoadedPageAssets);
-    navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).then(cacheLoadedPageAssets).catch(() => undefined);
-    return () => navigator.serviceWorker.removeEventListener("controllerchange", cacheLoadedPageAssets);
+    let serviceWorker: ServiceWorkerContainer | undefined;
+    try {
+      serviceWorker = navigator.serviceWorker;
+      if (!serviceWorker) return;
+      serviceWorker.addEventListener("controllerchange", cacheLoadedPageAssets);
+      serviceWorker.register("/sw.js", { updateViaCache: "none" }).then(cacheLoadedPageAssets).catch(() => undefined);
+    } catch {
+      // A denied optional offline API must not prevent startup.
+      window.dispatchEvent(new Event(OFFLINE_CACHE_ERROR_EVENT));
+    }
+    return () => serviceWorker?.removeEventListener("controllerchange", cacheLoadedPageAssets);
   }, []);
 
   useEffect(() => {
@@ -755,8 +767,12 @@ export default function Home() {
 
   useEffect(() => {
     if (!wordData || !STUDY_WORD_IDS.size) return;
-    let persisted: Pick<Storage, "getItem">;
+    let persisted: ReturnType<typeof readLearningStorage>;
+    let locks: LockManager | undefined;
     try {
+      // An unsupported API permits the existing snapshot fallback. A denied
+      // getter must pause startup rather than silently allowing unlocked writes.
+      locks = navigator.locks;
       persisted = readLearningStorage(window.localStorage, STORAGE_KEYS);
     } catch {
       // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -768,14 +784,14 @@ export default function Home() {
       keys: STORAGE_KEYS,
       initial: persisted,
       storage: () => window.localStorage,
-      locks: navigator.locks,
+      locks,
       onConflict: () => {
         cancelBackupRead();
         stopSpeech();
         setBackupNotice(null);
         setExternalUpdateDetected(true);
       },
-      onError: () => setStorageWriteError(true),
+      onError: (reason) => setStorageWriteError(reason ?? true),
     });
     const readStored = <T,>(key: string, fallback: T) => readJson(key, fallback, persisted);
     // Client-only local progress is hydrated after the initial static render.
@@ -1891,6 +1907,9 @@ export default function Home() {
     setReviewIndex(0);
     setReviewRevealedWordId(null);
     setResetProgressOpen(false);
+    // A reset does not replace bookmarks or preferences. Keep warning about
+    // them if they could not be saved, even after other records were reset.
+    if (!storageCoordinatorRef.current?.hasUnsavedChanges()) setStorageWriteError(false);
     setTab("progress");
     setBackupNotice({ kind: "success", message: "学习进度已重置，句库收藏和学习偏好已保留。" });
     backupActionLock.current = false;
@@ -2764,7 +2783,17 @@ export default function Home() {
   return <main className="app-shell" onTouchStartCapture={cancelMultiCardSwipe}><div className={`phone-stage${immersiveCards ? " is-immersive" : ""}`} data-speech-state={speechPlaybackState} data-speech-target={activeSpeechTarget ?? ""} style={speechNotice || offlineCacheWriteError || !networkOnline ? { paddingBottom: immersiveCards ? 0 : statusToastHeight + 64, "--status-notice-space": `${statusToastHeight + (immersiveCards ? 0 : 64)}px` } as React.CSSProperties : undefined}>
     <div inert={hasOpenDialog}>
     <div className="sr-only" aria-live="polite" aria-atomic="true">{screenAnnouncement}</div>
-    {storageWriteError && <div className="storage-warning" role="alert"><div><b>学习记录暂未保存</b><span>请先导出本页备份，保住尚未保存的记录，再检查浏览器存储权限和可用空间。</span><button className="storage-rescue-export" disabled={Boolean(backupBusy)} onClick={exportLearningBackup}>{backupBusy === "export" ? "正在导出…" : "导出本页备份"}</button>{backupNotice && tab !== "progress" && <span role={backupNotice.kind === "error" ? "alert" : "status"}>{backupNotice.message}</span>}</div><button aria-label="关闭保存失败提示" onClick={() => setStorageWriteError(false)}>×</button></div>}
+    {storageWriteError && <div className="storage-warning" role="alert"><div>
+      {storageWriteError === "unreadable" ? <>
+        <b>部分学习记录无法读取</b>
+        <span>已保留原始内容，这些项目暂停自动保存。导出只包含本页可用记录。请另存一份，再到「记录与设置」恢复完整备份。</span>
+      </> : <>
+        <b>学习记录暂未保存</b>
+        <span>请先导出本页备份，保住尚未保存的记录，再检查浏览器存储权限和可用空间。</span>
+      </>}
+      <button className="storage-rescue-export" disabled={Boolean(backupBusy)} onClick={exportLearningBackup}>{backupBusy === "export" ? "正在导出…" : "导出本页备份"}</button>
+      {backupNotice && tab !== "progress" && <span role={backupNotice.kind === "error" ? "alert" : "status"}>{backupNotice.message}</span>}
+    </div><button aria-label="关闭保存失败提示" onClick={() => setStorageWriteError(false)}>×</button></div>}
     {(speechNotice || offlineCacheWriteError || !networkOnline) && <div className="status-toast-stack" ref={statusToastRef}>{speechNotice && <div className="speech-warning" role="alert"><span>{speechNotice}</span><button aria-label="关闭语音提示" onClick={() => setSpeechNotice(null)}>×</button></div>}{offlineCacheWriteError && <div className="speech-warning offline-cache-warning" role="alert"><span>本次内容可以正常使用，但离线副本暂未确认保存。请检查 Safari 隐私模式和可用空间。</span><button aria-label="关闭离线保存提示" onClick={() => setOfflineCacheWriteError(false)}>×</button></div>}{!networkOnline && <div className="offline-status" role="status">离线模式 · 已加载内容和本机记录仍可使用</div>}</div>}
     <VersionNotice showDetails={tab === "progress"} beforeReload={canReloadForUpdate} />
     {tab === "home" ? renderHome() : tab === "learn" ? renderLearn() : tab === "sentences" ? renderSentences() : tab === "review" ? renderReview() : renderProgress()}

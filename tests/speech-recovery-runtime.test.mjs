@@ -36,6 +36,71 @@ test('starting from an empty native queue never cancels the new manual playback'
   assert.equal(engine.cancels,0);assert.deepEqual(started.map(u=>u.text),['A manual replay.']);
 });
 
+test('denied voice getters are optional at startup and a later user retry still works', async t => {
+  const { speech, engine, attempts, errors } = await fixture(t);
+  for (const [target, name] of [[window, 'speechSynthesis'], [globalThis, 'SpeechSynthesisUtterance']]) {
+    const original = Object.getOwnPropertyDescriptor(target, name);
+    Object.defineProperty(target, name, { configurable: true, get() { throw new DOMException('access denied', 'SecurityError'); } });
+    try {
+      assert.equal(speech.isSpeechSupported(), false);
+      assert.equal(speech.stopSpeech(), true);
+      assert.equal(speech.startRepeatedSpeech('Unavailable.'), false);
+      assert.equal(speech.testSpeech('zh-CN'), false);
+      assert.equal(speech.getSpeechDiagnostic().error, 'unsupported');
+      assert.equal(speech.getSpeechDiagnostic().language, 'zh-CN');
+    } finally { Object.defineProperty(target, name, original); }
+  }
+  assert.deepEqual(errors, []);
+  assert.equal(attempts.length, 0);
+  assert.equal(speech.speak('Available again.'), true);
+  engine.start(); engine.end();
+  assert.equal(speech.getSpeechPlaybackState(), 'idle');
+});
+
+test('losing native queue status does not throw or replay a healthy delayed start', async t => {
+  const { speech, engine, attempts, errors } = await fixture(t);
+  speech.startRepeatedSpeech('Delayed.');
+  const original = Object.getOwnPropertyDescriptor(engine, 'speaking');
+  Object.defineProperty(engine, 'speaking', { configurable: true, get() { throw new Error('status not available'); } });
+  try { t.mock.timers.tick(500); } finally { Object.defineProperty(engine, 'speaking', original); }
+  assert.equal(attempts.length, 1);
+  for (let i = 0; i < 3; i++) { engine.start(); engine.end(); }
+  assert.equal(attempts.length, 3);
+  assert.equal(speech.getSpeechPlaybackState(), 'idle');
+  assert.deepEqual(errors, []);
+});
+
+test('losing voice access between English and Chinese releases playback and reports the correct language', async t => {
+  const { speech, engine, attempts, errors } = await fixture(t);
+  speech.startBilingualSentenceSpeech('Hello.', '你好。');
+  for (let i = 0; i < 2; i++) { engine.start(); engine.end(); }
+  engine.start();
+  const constructor = globalThis.SpeechSynthesisUtterance;
+  delete globalThis.SpeechSynthesisUtterance;
+  try { engine.end(); } finally { globalThis.SpeechSynthesisUtterance = constructor; }
+  assert.equal(speech.getSpeechPlaybackState(), 'idle');
+  assert.deepEqual(errors, ['chinese-unavailable']);
+  assert.equal(speech.getSpeechDiagnostic().language, 'zh-CN');
+  attempts[2].onend();
+  t.mock.timers.tick(16000);
+  assert.equal(attempts.length, 3, 'late callbacks cannot resume the canceled sequence');
+});
+
+test('a new card cancels the old queue even if its voice constructor was just revoked', async t => {
+  const { speech, engine, attempts } = await fixture(t);
+  speech.startRepeatedSpeech('Old card.');
+  engine.start();
+  const constructor = globalThis.SpeechSynthesisUtterance;
+  delete globalThis.SpeechSynthesisUtterance;
+  try { assert.equal(speech.startRepeatedSpeech('New card.'), false); }
+  finally { globalThis.SpeechSynthesisUtterance = constructor; }
+  assert.equal(engine.active, null);
+  attempts[0].onend();
+  t.mock.timers.tick(16000);
+  assert.equal(attempts.length, 1);
+  assert.equal(speech.getSpeechPlaybackState(), 'idle');
+});
+
 test('late native cancellation is recovered without losing English repetitions or Mandarin',async t=>{
   const {speech,engine,attempts,started,errors}=await fixture(t,{lateCancel:true});
   speech.speak('Old audio.');engine.start();const old=attempts[0];

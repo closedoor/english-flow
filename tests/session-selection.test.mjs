@@ -306,7 +306,8 @@ test("the word library clears searches on band changes and explains empty result
 test("corrupt or unavailable Safari storage cannot break learning", () => {
   assert.match(page, /function writeJson\(key: string, value: unknown\) \{\s*try \{\s*const serialized = JSON\.stringify\(value\);[\s\S]*?storageCoordinatorRef\.current\?\.write\(key, serialized\) \?\? false;\s*\} catch/);
   assert.match(page, /storage: \(\) => window\.localStorage/);
-  assert.match(page, /onError: \(\) => setStorageWriteError\(true\)/);
+  assert.match(page, /onError: \(reason\) => setStorageWriteError\(reason \?\? true\)/);
+  assert.match(page, /部分学习记录无法读取/);
   assert.match(page, /STORAGE_ERROR_EVENT = "english-flow-storage-error"/);
   assert.match(page, /window\.dispatchEvent\(new Event\(STORAGE_ERROR_EVENT\)\)/);
   assert.match(page, /role="alert"/);

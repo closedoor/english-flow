@@ -37,8 +37,10 @@ export default function VersionNotice({ showDetails, beforeReload }: Props) {
         if (!disposed) {
           setLatest(value.commit === APP_BUILD_COMMIT ? null : value.commit);
           setMessage(value.commit === APP_BUILD_COMMIT ? "当前已是最新版" : "发现新版本，当前学习不会被打断。");
+          // A blocked worker getter must not turn a successful version check into an error.
+          void Promise.resolve().then(() => navigator.serviceWorker?.getRegistration())
+            .then((registration) => registration?.update()).catch(() => undefined);
         }
-        if ("serviceWorker" in navigator) void navigator.serviceWorker.getRegistration().then((registration) => registration?.update()).catch(() => undefined);
       } catch {
         if (!disposed) setMessage("暂时无法检查更新；当前学习和记录不受影响。");
       } finally {

@@ -1,6 +1,7 @@
 import { verifyIPhoneLayout } from './iphone-layout-check.mjs';
 import { verifyProtectedCardGestures } from './card-selection-gesture-check.mjs';
 import { checkLegacyRestorePosition } from './legacy-restore-position-check.mjs';
+import { checkStartupAccess, startupCases } from './startup-access-checks.mjs';
 import { checkBackupCalendar, calendarCases } from './backup-calendar-check.mjs';
 import { verifyWordLookupCard, verifyExactWordLookup, revisedWordCards } from './word-card-lookup-check.mjs';
 import { settleLearningStorage } from './storage-settlement-checks.mjs';
@@ -135,6 +136,10 @@ for(const name of ['chromium','webkit']){
     for (const orientation of ['portrait', 'landscape']) {
       const geometry = await verifyIPhoneLayout(browser, url.href, orientation, expected);
       console.log('LIVE_IPHONE_LAYOUT_PASS', JSON.stringify({ engine: name, commit: expected, ...geometry }));
+    }
+    for (const scenario of startupCases) {
+      await checkStartupAccess(browser, url.href, scenario, expected);
+      console.log('LIVE_STARTUP_ACCESS_PASS', JSON.stringify({ engine: name, commit: expected, scenario, simulated: true }));
     }
     const shanghai = calendarCases.find(entry => entry.timezoneId === 'Asia/Shanghai');
     await checkBackupCalendar(browser, url.href, shanghai);

@@ -83,3 +83,23 @@ test('total cache failure while offline fails without issuing network requests',
   await assert.rejects(run(caches,()=>fetchJsonWithRecovery(url,valid),false,async()=>{fetches++; throw new Error('Offline');}));
   assert.equal(fetches,0);
 });
+test('a blocked CacheStorage getter cannot prevent learning or retry an already valid download', async () => {
+  for (const blockedAtStart of [true, false]) {
+    let downloads = 0, warnings = 0;
+    const block = () => Object.defineProperty(globalThis, 'caches', {
+      configurable: true, get() { throw new DOMException('Storage blocked', 'SecurityError'); },
+    });
+    const data = await run(fixture(), async browser => {
+      browser.addEventListener('english-flow-offline-cache-error', () => warnings++);
+      if (blockedAtStart) block();
+      return fetchJsonWithRecovery(url, valid);
+    }, true, async () => {
+      downloads++;
+      if (!blockedAtStart) block();
+      return new Response('[31,32]');
+    });
+    assert.deepEqual(data, [31, 32]);
+    assert.equal(downloads, 1);
+    assert.equal(warnings, 1);
+  }
+});

@@ -1,11 +1,11 @@
 type LearningStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 type StorageCoordinatorOptions = {
   keys: readonly string[];
-  initial: Pick<Storage, "getItem">;
+  initial: Pick<Storage, "getItem"> & { unreadableKeys?: ReadonlySet<string> };
   storage: () => LearningStorage;
   locks?: Pick<LockManager, "request">;
   onConflict: () => void;
-  onError: () => void;
+  onError: (reason?: "unreadable") => void;
   lockTimeoutMs?: number;
 };
 
@@ -18,6 +18,7 @@ export function createLearningStorageCoordinator(options: StorageCoordinatorOpti
   const keys = [...options.keys];
   const keySet = new Set(keys);
   const expected = new Map(keys.map((key) => [key, options.initial.getItem(key)]));
+  const unreadable = new Set(options.initial.unreadableKeys);
   // Desired values belong to this page's rescuable memory. A dismissed warning
   // cannot make a failed save durable; unrelated successful writes cannot clear
   // it either. Track the latest queued value separately from successful disk.
@@ -38,8 +39,8 @@ export function createLearningStorageCoordinator(options: StorageCoordinatorOpti
     cancelPendingLocks();
     options.onConflict();
   };
-  const failure = () => {
-    if (active && !paused) options.onError();
+  const failure = (reason?: "unreadable") => {
+    if (active && !paused) options.onError(reason);
     return false;
   };
   const checkKey = (key: string) => {
@@ -147,7 +148,13 @@ export function createLearningStorageCoordinator(options: StorageCoordinatorOpti
     write(key: string, serialized: string | null) {
       if (!active || paused || transactionPending) return false;
       if (!keySet.has(key) || (serialized !== null && typeof serialized !== "string")) return failure();
+      // Unrelated effects may resend the same fallback. Do not reopen a
+      // dismissed warning until the learner actually changes this field.
+      if (unreadable.has(key) && desired.get(key) === serialized) return false;
       desired.set(key, serialized);
+      // Keep the raw record in the conflict check and the new value in
+      // rescuable memory. Neither setItem nor removeItem may replace it here.
+      if (unreadable.has(key)) return failure("unreadable");
       void enqueue((storage) => {
         if (serialized === null) storage.removeItem(key);
         else storage.setItem(key, serialized);
@@ -169,7 +176,10 @@ export function createLearningStorageCoordinator(options: StorageCoordinatorOpti
           // Reset preserves some fields. A successful replacement can clear
           // dirty memory only for its explicit target keys, including targets
           // whose desired reset value already equals disk and needs no write.
-          if (completed) replacementKeys.forEach((key) => desired.set(key, expected.get(key)!));
+          if (completed) replacementKeys.forEach((key) => {
+            desired.set(key, expected.get(key)!);
+            unreadable.delete(key);
+          });
           return completed;
         });
         await flush();

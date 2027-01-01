@@ -65,7 +65,7 @@ function originalRecords() {
   return new Map(Object.entries(data).map(([name, value]) => [STORAGE[name], JSON.stringify(value)]));
 }
 
-function app({ failedKey, blockedStorage = false, missingOptional = false, failAfterFirstRead = false } = {}) {
+function app({ failedKey, blockedStorage = false, blockedLocks = false, missingOptional = false, failAfterFirstRead = false } = {}) {
   const records = originalRecords();
   if (missingOptional) optionalKeys.forEach((key) => records.delete(key));
   const original = new Map(records);
@@ -73,7 +73,7 @@ function app({ failedKey, blockedStorage = false, missingOptional = false, failA
   const writes = [];
   const calls = [];
   const state = { StorageReadError: false, StorageReadAttempt: 0 };
-  let failReads = Boolean(failedKey || blockedStorage);
+  let failReads = Boolean(failedKey || blockedStorage || blockedLocks);
   let timers = 0;
   const storage = {
     getItem(key) {
@@ -103,7 +103,12 @@ function app({ failedKey, blockedStorage = false, missingOptional = false, failA
     .map((name) => [name, { current: null }]));
   const context = vm.createContext({
     ...setters, ...refs, ...sessionUtils, ...sentenceRanges, window, Event, readLearningStorage, createLearningStorageCoordinator, cancelBackupRead() {},
-    navigator: { userAgent: "isolated Chromium", platform: "Linux", maxTouchPoints: 0 },
+    navigator: { userAgent: "isolated Chromium", platform: "Linux", maxTouchPoints: 0,
+      get locks() {
+        if (blockedLocks && failReads) throw new DOMException("Web Locks denied", "SecurityError");
+        return undefined;
+      },
+    },
     document: { hidden: false, addEventListener() {}, removeEventListener() {} },
     corePatterns: [{ id: "p01" }, { id: "p02" }],
     patternCategories: ["all", "daily", "request", "social", "travel", "food", "shopping", "work"].map((id) => ({ id })),
@@ -138,6 +143,43 @@ for (const key of keys) {
     assert.deepEqual(a.records, a.original);
   });
 }
+
+test("a denied lock getter never falls back to unlocked writes, and a retry resumes the original lesson", () => {
+  const a = app({ blockedLocks: true });
+  a.hydrate();
+  assert.equal(a.state.StorageReadError, true);
+  assert.notEqual(a.state.Hydrated, true);
+  assert.deepEqual(a.writes, []);
+  assert.equal(a.timerCount(), 0);
+  a.retry();
+  assert.equal(a.state.Hydrated, true);
+  assert.equal(a.refs.activeSessionResumeSnapshotRef.current.index, 1);
+  assert.deepEqual(a.records, a.original);
+});
+
+test("every unreadable learning key is protected from default writes and deletions", async () => {
+  for (const key of keys) {
+    const records = originalRecords();
+    const truncated = records.get(key).slice(0, -1);
+    records.set(key, truncated);
+    const writes = [], failures = [];
+    const storage = { getItem: k => records.get(k) ?? null, setItem: k => writes.push(k), removeItem: k => writes.push(k) };
+    const initial = readLearningStorage(storage, keys);
+    assert.deepEqual([...initial.unreadableKeys], [key]);
+    const coordinator = createLearningStorageCoordinator({
+      keys, initial, storage: () => storage, onConflict: () => assert.fail("no concurrent writes"),
+      onError: reason => failures.push(reason),
+    });
+    assert.equal(coordinator.write(key, "[]"), false);
+    assert.equal(coordinator.write(key, null), false);
+    await coordinator.flush();
+    assert.deepEqual(writes, [], key);
+    assert.deepEqual(failures, ["unreadable", "unreadable"]);
+    assert.equal(initial.getItem(key), truncated);
+    assert.equal(coordinator.hasUnsavedChanges(), true);
+    coordinator.dispose();
+  }
+});
 
 test("blocked storage access stops all hydration and retries in the same context without clearing data", () => {
   const a = app({ blockedStorage: true });

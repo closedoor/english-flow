@@ -98,6 +98,50 @@ test("unchanged values create no writes and missing records remain missing", asy
   assert.deepEqual(a.observations, { conflicts: 0, errors: 0 });
 });
 
+test("unreadable records stay byte-for-byte intact until a confirmed replacement of that exact key", async () => {
+  const disk = storage({ mastered: "[1,2,", session: '{"version":', saved: "[]", missing: null });
+  const initial = backupApi.readLearningStorage(disk, [...disk.values.keys()]);
+  const a = writer(disk, new Locks(), { initial });
+  assert.equal(a.coordinator.write("mastered", "[]"), false);
+  assert.equal(a.coordinator.write("mastered", "[]"), false, "an unrelated repeat cannot overwrite the bad value");
+  assert.equal(a.observations.errors, 1, "the same blocked value only warns once");
+  assert.equal(a.coordinator.write("session", null), false);
+  assert.equal(a.coordinator.write("saved", "[4]"), true);
+  assert.equal(a.coordinator.write("missing", "[8]"), true);
+  await a.coordinator.flush();
+  assert.deepEqual(disk.writes, [["saved", "[4]"], ["missing", "[8]"]]);
+  assert.equal(a.coordinator.hasUnsavedChanges(), true);
+  assert.equal(a.observations.errors, 2);
+
+  assert.equal(await a.coordinator.transaction(() => false, ["mastered"]), false);
+  assert.equal(a.coordinator.write("mastered", "[3]"), false, "a failed recovery cannot unlock autosave");
+  assert.equal(disk.getItem("mastered"), "[1,2,");
+  const replace = (key, value) => a.coordinator.transaction(current =>
+    backupApi.restoreLearningBackupData(current, [key], { data: { [key]: value } }), [key]);
+  assert.equal(await replace("mastered", [1, 2]), true);
+  assert.equal(a.coordinator.write("mastered", "[1,2,3]"), true);
+  assert.equal(a.coordinator.write("session", null), false);
+  await a.coordinator.flush();
+  assert.equal(disk.getItem("mastered"), "[1,2,3]");
+  assert.equal(disk.getItem("session"), '{"version":');
+  assert.equal(a.coordinator.hasUnsavedChanges(), true);
+  assert.equal(await replace("session", null), true);
+  assert.equal(a.coordinator.hasUnsavedChanges(), false);
+  assert.equal(disk.getItem("session"), null);
+});
+
+test("a repair in another tab wins over a stale recovery transaction", async () => {
+  const disk = storage({ mastered: "[1,", saved: "[]" });
+  const initial = backupApi.readLearningStorage(disk, ["mastered", "saved"]);
+  const a = writer(disk, new Locks(), { initial });
+  disk.setItem("mastered", "[1,2]");
+  let attempted = false;
+  assert.equal(await a.coordinator.transaction(() => { attempted = true; return true; }), false);
+  assert.equal(attempted, false);
+  assert.equal(a.observations.conflicts, 1);
+  assert.equal(disk.getItem("mastered"), "[1,2]");
+});
+
 test("a full pre-write read failure preserves every key and permits a later safe retry", async () => {
   const disk = storage(), a = writer(disk, new Locks());
   const get = disk.getItem; let blocked = true;
