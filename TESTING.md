@@ -86,6 +86,7 @@ npm.cmd run test:browser
 | 首页和范围 | 分别载入空记录、仅有复习计划的词、重复的句子记录和历史阅读记录。核对导航、进度去重和未完成时的百分比。 | [首页进度](./tests/dashboard-progress-runtime.test.mjs)、[设置入口](./scripts/browser-setup-start.mjs) |
 | 续学和查找 | 标记后暂停，跨句长查句并收藏，再回到原卡。分别用顶部开始和「继续上次练习」测试常规练习、查询单卡与待加强专练。检查取消替换和长时间离开后的恢复。 | [开始与续学](./tests/sentence-start-runtime.test.mjs)、[连续会话](./tests/continuous-sessions.test.mjs)、[查句保护](./scripts/sentence-lookup-pause-check.mjs)、[分页](./scripts/browser-large-history.mjs) |
 | 换卡和朗读 | 先跳过一张，再标记至末卡，检查回补顺序。分别验证自动朗读、重播、慢速、揭晓前的禁用状态，以及换卡后收到旧回调的情况。 | [自动朗读](./scripts/browser-autoplay.mjs)、[语音故障](./tests/speech-recovery-runtime.test.mjs)、[句卡](./scripts/browser-sentence-daily.mjs) |
+| 手机连续操作 | 两门练习先后暂停，重开较早的一门后刷新，核对两份记录。快速横滑后点慢速或上一张，滑动中切后台，连点揭晓与标记，检查每次操作只生效一次。 | [手机学习流程](./scripts/mobile-lesson-checks.mjs)、[触摸边界](./tests/touch-layout-regression.test.mjs) |
 | 手机和键盘 | 用小屏、横屏、200% 文字和模拟安全区检查滚动、英汉间距及按钮点击位置。测试选中文字、多指操作、输入框焦点和长按方向键。 | [词卡布局](./scripts/browser-word-layout.mjs)、[手机布局](./scripts/iphone-layout-check.mjs)、[键盘](./tests/p2-desktop-polish.test.mjs)、[无障碍](./scripts/browser-accessibility.mjs) |
 | 备份和存储 | 用 v1 文件往返恢复，覆盖旧考试草稿、重复卡片和补充句 ID。损坏数据应在确认前被拒绝。模拟读取中断、写入失败和多窗口冲突，检查本页备份能否导出。 | [备份兼容](./tests/backup-content-compatibility.test.mjs)、[读取中断](./scripts/browser-backup-navigation.mjs)、[存储保护](./scripts/browser-data-protection.mjs) |
 | 弱网和更新 | 模拟缺包、版本预检失败及未保存记录。用已接管页面的 Service Worker 离线重开，标记后恢复联网，验证记录保留。 | [弱网恢复](./scripts/browser-recovery.mjs)、[版本更新](./scripts/browser-version.mjs)、[离线重开](./scripts/verify-live-offline.mjs) |

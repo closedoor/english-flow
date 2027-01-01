@@ -10,7 +10,7 @@ import { corePatterns, patternCategories, type PatternCategory } from "./pattern
 import { BACKUP_MAX_BYTES, createLearningBackup, isBackupContentCompatible, isLearningBackup, readLearningStorage, restoreLearningBackupData, type LearningBackup } from "./backup-data";
 import { CURATED_SENTENCE_TOTAL, TOTAL_SENTENCE_COUNT, isSentenceBand, isSentenceIdInBand, isValidSentenceId, sentenceBandCapacity, type SentenceBand } from "./sentence-ranges";
 import { getSpeechPlaybackState, SPEECH_ERROR_EVENT, SPEECH_PLAYBACK_EVENT, speak, startBilingualSentenceSpeech, startRepeatedSpeech, stopSpeech, type SpeechPlaybackState } from "./speech-playback";
-import { acceptSessionRating, blankAnswerInSentence, hasUnfinishedRatings, missedQuizWords, newestSnapshot, nextReviewStage, nextScheduledReview, nextUnratedIndex, normalizeQuizAnswer, restoredCardIndex, reviewIntervalDays, scheduleMasteredWord, selectContinuousSession, takeRotatedSpread } from "./session-utils";
+import { acceptRecallTap, acceptSessionRating, blankAnswerInSentence, hasUnfinishedRatings, lessonToResume, missedQuizWords, newestSnapshot, nextReviewStage, nextScheduledReview, nextUnratedIndex, normalizeQuizAnswer, rememberLessonView, restoredCardIndex, reviewIntervalDays, scheduleMasteredWord, selectContinuousSession, takeRotatedSpread, type LessonKind, type RecallTap } from "./session-utils";
 
 type Tab = "home" | "learn" | "sentences" | "review" | "progress";
 type LearnStage = "setup" | "cards" | "quiz" | "result";
@@ -515,9 +515,11 @@ export default function Home() {
   const [hydrated, setHydrated] = useState(false);
   const activeDialog = externalUpdateDetected ? "sync" : pendingBackup ? "restore" : resetProgressOpen ? "reset" : discardRequest ? "discard" : installOpen ? "install" : null;
   const hasOpenDialog = activeDialog !== null;
-  const touchStart = useRef<{ x: number; y: number; identifier: number; card: HTMLElement } | null>(null);
+  const touchStart = useRef<{ x: number; y: number; identifier: number; card: HTMLElement; at: number } | null>(null);
+  const afterSwipe = useRef<number | { button: HTMLButtonElement; finger: React.Touch; at: number } | null>(null);
   const cardActionLock = useRef<{ items: readonly WordItem[]; until: number } | null>(null);
   const sentenceActionLock = useRef<{ items: readonly number[]; until: number } | null>(null);
+  const lastRecallTap = useRef<RecallTap | null>(null);
   const patternActionLock = useRef(false);
   const quizActionLock = useRef({ submitted: -1, advanced: -1 });
   const reviewActionLock = useRef(false);
@@ -911,15 +913,12 @@ export default function Home() {
       removeStoredValue(STORAGE.activeSession);
       setSessionWords(words.slice(0, normalizedSession.count));
     }
-    const latestSession = [
-      storedActiveSession && { kind: "word" as const, updatedAt: storedActiveSession.updatedAt },
-      storedSentenceActiveSession && { kind: "sentence" as const, updatedAt: storedSentenceActiveSession.updatedAt },
-      storedPatternActiveSession && { kind: "pattern" as const, updatedAt: storedPatternActiveSession.updatedAt },
-    ].filter((item): item is { kind: "word" | "sentence" | "pattern"; updatedAt: number } => Boolean(item))
-      .sort((left, right) => right.updatedAt - left.updatedAt)[0];
-    if (latestSession?.kind === "word") setTab("learn");
-    else if (latestSession?.kind === "sentence") { setSentenceSection("library"); setTab("sentences"); }
-    else if (latestSession?.kind === "pattern") { setSentenceSection("patterns"); setTab("sentences"); }
+    const resume = lessonToResume(window, {
+      word: storedActiveSession, sentence: storedSentenceActiveSession, pattern: storedPatternActiveSession,
+    });
+    if (resume === "word") setTab("learn");
+    else if (resume === "sentence") { setSentenceSection("library"); setTab("sentences"); }
+    else if (resume === "pattern") { setSentenceSection("patterns"); setTab("sentences"); }
     if (JSON.stringify(storedDays) !== JSON.stringify(validDays)) writeJson(STORAGE.days, validDays);
     if (JSON.stringify(storedMastered) !== JSON.stringify(validMastered)) writeJson(STORAGE.mastered, validMastered);
     if (JSON.stringify(storedDifficult) !== JSON.stringify(validDifficult)) writeJson(STORAGE.difficult, validDifficult);
@@ -954,6 +953,9 @@ export default function Home() {
     };
     const refreshWhenVisible = () => {
       if (document.hidden) {
+        touchStart.current = null;
+        afterSwipe.current = null;
+        lastRecallTap.current = null;
         stopSpeech();
         return;
       }
@@ -1107,6 +1109,28 @@ export default function Home() {
       removeStoredValue(STORAGE.activeSession);
     }
   }, [cardRatings, externalUpdateDetected, hydrated, index, learnStage, quizAnswer, quizFeedback, quizIndex, quizResults, sessionMode, sessionPath, sessionWords, wordContinuous, wordSessionKind]);
+
+  // Do not change the saved activity time just because the learner came back
+  // to a lesson. This tab only needs a view hint until its next real edit.
+  const visibleLesson: LessonKind | null =
+    tab === "learn" && (learnStage === "cards" || learnStage === "quiz") ? "word" :
+    tab === "sentences" && sentenceSection === "library" && sentenceStage === "cards" ? "sentence" :
+    tab === "sentences" && sentenceSection === "patterns" && patternStage === "cards" ? "pattern" : null;
+  useEffect(() => {
+    if (!hydrated) return;
+    afterSwipe.current = null;
+    lastRecallTap.current = null;
+    // A temporary lookup can be on screen while its slot still holds a
+    // different, paused course. It must not select that course on reload.
+    const temporaryLookup =
+      (visibleLesson === "word" && wordSessionKind === "lookup" && activeSessionResumeSnapshotRef.current?.kind !== "lookup") ||
+      (visibleLesson === "sentence" && sentenceSessionKind === "lookup" && sentenceResumeSnapshotRef.current?.kind !== "lookup");
+    rememberLessonView(window, externalUpdateDetected || temporaryLookup ? null : visibleLesson, {
+      word: activeSessionResumeSnapshotRef.current,
+      sentence: sentenceResumeSnapshotRef.current,
+      pattern: patternResumeSnapshotRef.current,
+    });
+  }, [externalUpdateDetected, hydrated, sentenceSessionKind, visibleLesson, wordSessionKind]);
 
   useEffect(() => {
     if (!hasOpenDialog) return;
@@ -1480,10 +1504,16 @@ export default function Home() {
   }, [autoWordExamples, autoSentenceExamples, current?.id, current?.example, currentPattern?.id, currentReviewWordId, currentSentence, hasOpenDialog, hydrated, learnStage, patternDrillIndex, patternStage, quizWord?.id, reviewView, sentenceMode, sentenceSection, sentenceStage, sessionPath, tab, wordSessionKind, current]);
 
   useEffect(() => {
-    window.addEventListener("pagehide", stopSpeech);
+    const handlePageHide = () => {
+      touchStart.current = null;
+      afterSwipe.current = null;
+      lastRecallTap.current = null;
+      stopSpeech();
+    };
+    window.addEventListener("pagehide", handlePageHide);
     return () => {
       stopSpeech();
-      window.removeEventListener("pagehide", stopSpeech);
+      window.removeEventListener("pagehide", handlePageHide);
     };
   }, []);
 
@@ -1646,30 +1676,58 @@ export default function Home() {
     return !!selection && !selection.isCollapsed && (card.contains(selection.anchorNode) || card.contains(selection.focusNode));
   };
 
-  const cancelMultiCardSwipe = (event: React.TouchEvent<HTMLElement>) => {
+  const captureCardTouch = (event: React.TouchEvent<HTMLElement>) => {
     // The second finger may touch the toolbar and lift before the card finger.
     if (event.touches.length > 1) touchStart.current = null;
+    const ended = afterSwipe.current;
+    afterSwipe.current = null;
+    if (typeof ended !== "number" || event.timeStamp - ended > 2000 || event.touches.length !== 1
+      || !event.isTrusted || !(event.target instanceof Element) || event.currentTarget.ownerDocument.hidden) return;
+    const button = event.target.closest("button");
+    if (button && !button.disabled && button.matches(".word-slow, .sentence-slow, .word-card .sound-button, .word-card .example-box button, .sentence-pager button")) {
+      afterSwipe.current = { button, finger: event.touches[0], at: event.timeStamp };
+    }
+  };
+
+  // Chromium can swallow the next click after a fast horizontal fling. Only
+  // take over a stationary tap on a playback or paging button, never a rating.
+  const finishControlTap = (event: React.TouchEvent<HTMLElement>) => {
+    const tap = afterSwipe.current;
+    afterSwipe.current = null;
+    if (!tap || typeof tap === "number" || !event.isTrusted || !event.cancelable || event.defaultPrevented
+      || event.touches.length || event.changedTouches.length !== 1 || event.timeStamp - tap.at > 400) return;
+    const { button, finger } = tap;
+    const end = event.changedTouches[0];
+    const doc = button.ownerDocument;
+    if (doc.hidden || button.disabled || end.identifier !== finger.identifier
+      || Math.hypot(end.clientX - finger.clientX, end.clientY - finger.clientY) > 10
+      || !button.contains(doc.elementFromPoint(end.clientX, end.clientY))) return;
+    event.preventDefault();
+    if (event.nativeEvent.defaultPrevented) button.click();
   };
 
   const beginCardSwipe = (event: React.TouchEvent<HTMLElement>) => {
     // A second finger cancels the gesture: browser pinch-to-zoom must never
     // navigate the learner to another card or mark any progress.
-    if (event.touches.length !== 1 || hasCardSelection(event.currentTarget) || (event.target instanceof Element && event.target.closest('button, a, input, textarea, select, [role="button"], [contenteditable="true"]'))) {
+    if (event.currentTarget.ownerDocument.hidden || event.touches.length !== 1 || hasCardSelection(event.currentTarget) || (event.target instanceof Element && event.target.closest('button, a, input, textarea, select, [role="button"], [contenteditable="true"]'))) {
       touchStart.current = null;
       return;
     }
     const touch = event.touches[0];
-    touchStart.current = touch ? { x: touch.clientX, y: touch.clientY, identifier: touch.identifier, card: event.currentTarget } : null;
+    touchStart.current = touch ? { x: touch.clientX, y: touch.clientY, identifier: touch.identifier, card: event.currentTarget, at: event.timeStamp } : null;
   };
 
   const endCardSwipe = (event: React.TouchEvent<HTMLElement>, move: (direction: number) => void) => {
     const start = touchStart.current;
     touchStart.current = null;
     const touch = event.changedTouches[0];
-    if (!start || start.card !== event.currentTarget || hasCardSelection(event.currentTarget) || event.touches.length !== 0 || event.changedTouches.length !== 1 || !touch || touch.identifier !== start.identifier) return;
+    if (!start || start.card !== event.currentTarget || event.currentTarget.ownerDocument.hidden || hasCardSelection(event.currentTarget) || event.touches.length !== 0 || event.changedTouches.length !== 1 || !touch || touch.identifier !== start.identifier) return;
     const distanceX = touch.clientX - start.x;
     const distanceY = touch.clientY - start.y;
-    if (Math.abs(distanceX) > 55 && Math.abs(distanceX) > Math.abs(distanceY) * 1.25) move(distanceX < 0 ? 1 : -1);
+    if (Math.abs(distanceX) > 55 && Math.abs(distanceX) > Math.abs(distanceY) * 1.25) {
+      if (event.timeStamp - start.at <= 350) afterSwipe.current = event.timeStamp;
+      move(distanceX < 0 ? 1 : -1);
+    }
   };
 
   const revealReviewAnswer = (wordId: number) => {
@@ -1681,7 +1739,8 @@ export default function Home() {
     setSpeechNotice(null);
     if (!speak(text, rate)) {
       setActiveSpeechTarget(null);
-      setSpeechNotice("当前浏览器无法使用系统英文语音，请使用最新版 Safari、Chrome 或 Edge。");
+      // The engine may have already reported the specific failure synchronously.
+      setSpeechNotice(reason => reason ?? "当前浏览器无法使用系统英文语音，请使用最新版 Safari、Chrome 或 Edge。");
       return;
     }
     setActiveSpeechTarget(getSpeechPlaybackState() === "idle" ? null : (target ?? null));
@@ -1944,7 +2003,7 @@ export default function Home() {
     wordExampleStartedRef.current = `${word.id}:${word.example}`;
     // Start synchronously in the click/touch handler, including the first card.
     if (!startRepeatedSpeech(word.example, 3)) {
-      setSpeechNotice("例句朗读未能启动，请点卡片中的播放按钮，或检查设备的英文语音设置。");
+      setSpeechNotice(reason => reason ?? "例句朗读未能启动，请点卡片中的播放按钮，或检查设备的英文语音设置。");
     }
   };
 
@@ -2198,7 +2257,7 @@ export default function Home() {
     setSpeechNotice(null);
     sentenceExampleStartedRef.current = `${item.id}:${item.text}:${item.translation}`;
     if (!startBilingualSentenceSpeech(item.text, item.translation)) {
-      setSpeechNotice("句子朗读未能启动，请点一次“重播本句”，并检查设备的英文和中文语音。");
+      setSpeechNotice(reason => reason ?? "句子朗读未能启动，请点一次“重播本句”，并检查设备的英文和中文语音。");
     }
   };
 
@@ -2207,7 +2266,7 @@ export default function Home() {
     sentenceExampleStartedRef.current = null;
     setSpeechNotice(null);
     if (!startBilingualSentenceSpeech(currentSentence.text, currentSentence.translation)) {
-      setSpeechNotice("句子朗读未能启动，请检查设备的英文和中文语音后重播。");
+      setSpeechNotice(reason => reason ?? "句子朗读未能启动，请检查设备的英文和中文语音后重播。");
     }
   };
 
@@ -2485,6 +2544,9 @@ export default function Home() {
     </section>;
   };
 
+  const allowSentenceAction = (event: React.MouseEvent<HTMLButtonElement>) =>
+    sentenceMode !== "speak" || acceptRecallTap(lastRecallTap, sentenceSessionIds, sentenceTranslationOpen, event);
+
   const renderSentenceCards = () => (
     <section className="page learn-page sentence-learn-page immersive-learning" aria-label="句子学习">
       <header className="compact-header"><button className="round-button" onClick={restoreSentenceSetupPreferences} aria-label="返回句库设置并保留进度"><svg className="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg></button><div className="sentence-utility-actions"><button className="round-button sentence-slow" disabled={!currentSentence || (sentenceMode === "speak" && !sentenceTranslationOpen)} onClick={() => currentSentence && playSpeech(currentSentence.text, .68, "sentence-slow")} aria-label="慢速播放">0.7×</button>{currentSentence && <button className={`round-button sentence-bookmark${currentSentenceSaved ? " saved" : ""}`} aria-label={currentSentenceSaved ? "取消收藏" : "收藏句子"} onKeyDown={preventRepeatedButtonActivation} onClick={() => setSentenceSaved((items) => currentSentenceSaved ? items.filter((id) => id !== currentSentence.id) : [...items, currentSentence.id])}><svg className="ui-icon star-icon" viewBox="0 0 24 24" fill={currentSentenceSaved ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m12 2.9 2.86 5.8 6.4.93-4.63 4.51 1.09 6.37L12 17.5l-5.72 3.01 1.09-6.37-4.63-4.51 6.4-.93L12 2.9Z" /></svg></button>}</div></header>
@@ -2495,8 +2557,11 @@ export default function Home() {
       </div>}
       <div className="word-card-actions sentence-card-actions" ref={wordActionsRef}>
       {currentSentence && <div className="sentence-pager" role="group" aria-label="切换句子卡片"><button disabled={safeSentenceIndex === 0} onClick={() => moveSentence(-1)}>‹ 上一句</button><button className={`sentence-replay${sentenceMode === "bilingual" || sentenceTranslationOpen ? (speechPlaybackState === "playing" ? " is-speaking" : speechPlaybackState === "loading" ? " is-loading" : "") : ""}`} disabled={sentenceMode === "speak" && !sentenceTranslationOpen} onClick={() => sentenceMode === "bilingual" ? replaySentenceExample() : playSpeech(currentSentence.text, .76, "sentence")} aria-label={sentenceMode === "bilingual" ? "重播本句" : "播放英文"}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m11 5-5 4H3v6h3l5 4V5Z" /><path d="M15 8a6 6 0 0 1 0 8M18 5a10 10 0 0 1 0 14" /></svg></button><span className="sr-only">{safeSentenceIndex + 1} / {sentenceSessionItems.length}</span><button disabled={safeSentenceIndex === sentenceSessionItems.length - 1} onClick={() => moveSentence(1)}>下一句 ›</button></div>}
-      {currentSentence && sentenceMode === "speak" && !sentenceTranslationOpen && <button className="reveal-answer" aria-expanded="false" aria-controls={`sentence-answer-${currentSentence.id}`} onClick={() => setSentenceTranslationOpen(true)}>我说好了，查看英文答案</button>}
-      {currentSentence && (sentenceMode === "bilingual" || sentenceTranslationOpen) && <div className="learn-actions"><button className={`secondary-action ${currentSentenceRating === "difficult" ? "is-difficult" : ""}`} onKeyDown={preventRepeatedButtonActivation} onClick={() => finishSentenceCard(false)}>{currentSentenceRating === "difficult" ? "✓ 还不熟悉" : "还不熟悉"}</button><button className={`primary-action ${currentSentenceRating === "known" ? "is-mastered" : ""}`} onKeyDown={preventRepeatedButtonActivation} onClick={() => finishSentenceCard(true)}>{currentSentenceRating === "known" ? "✓ 已学会" : "我学会了"}</button></div>}
+      {currentSentence && sentenceMode === "speak" && !sentenceTranslationOpen && <button className="reveal-answer" aria-expanded="false" aria-controls={`sentence-answer-${currentSentence.id}`} onClick={event => { if (allowSentenceAction(event)) setSentenceTranslationOpen(true); }}>我说好了，查看英文答案</button>}
+      {currentSentence && (sentenceMode === "bilingual" || sentenceTranslationOpen) && <div className="learn-actions">
+        <button className={`secondary-action ${currentSentenceRating === "difficult" ? "is-difficult" : ""}`} onKeyDown={preventRepeatedButtonActivation} onClick={event => { if (allowSentenceAction(event)) finishSentenceCard(false); }}>{currentSentenceRating === "difficult" ? "✓ 还不熟悉" : "还不熟悉"}</button>
+        <button className={`primary-action ${currentSentenceRating === "known" ? "is-mastered" : ""}`} onKeyDown={preventRepeatedButtonActivation} onClick={event => { if (allowSentenceAction(event)) finishSentenceCard(true); }}>{currentSentenceRating === "known" ? "✓ 已学会" : "我学会了"}</button>
+      </div>}
       </div>
     </section>
   );
@@ -2780,7 +2845,9 @@ export default function Home() {
 
   if (!wordData || !hydrated) return <main className="app-shell"><div className="phone-stage app-loading" role={storageReadError ? "alert" : "status"} aria-live="polite"><div className="loading-mark" aria-hidden="true">EN</div><b>{storageReadError ? "学习记录暂时无法读取" : wordDataLoadError ? "核心词库暂时没有加载成功" : "词流英语"}</b><span>{storageReadError ? "已暂停恢复和保存，现有记录没有被覆盖。请确认浏览器允许本机存储后重试。" : wordDataLoadError ? (networkOnline ? "已保存成功下载的数据；可以先重试缺少部分，仍失败时再重新载入页面。" : "当前处于离线状态，联网后会自动继续载入。") : wordDataLoadedPacks ? `核心词库已加载 ${wordDataLoadedPacks}/3，正在继续…` : "正在载入核心词库并恢复学习进度…"}</span>{!storageReadError && !wordDataLoadError && <div className="loading-progress" aria-hidden="true"><span style={{ width: `${Math.max(14, Math.round((wordDataLoadedPacks / 3) * 100))}%` }} /></div>}{storageReadError ? <div className="app-loading-actions"><button onClick={() => { setStorageReadError(false); setStorageReadAttempt((value) => value + 1); }}>重试读取记录</button><button onClick={() => window.location.reload()}>重新载入页面</button></div> : wordDataLoadError && <div className="app-loading-actions"><button disabled={!networkOnline} onClick={() => { setWordDataLoadError(false); setWordDataLoadedPacks(0); setWordDataLoadAttempt((value) => value + 1); }}>重试核心词库</button><button onClick={() => window.location.reload()}>重新载入页面</button></div>}</div></main>;
 
-  return <main className="app-shell" onTouchStartCapture={cancelMultiCardSwipe}><div className={`phone-stage${immersiveCards ? " is-immersive" : ""}`} data-speech-state={speechPlaybackState} data-speech-target={activeSpeechTarget ?? ""} style={speechNotice || offlineCacheWriteError || !networkOnline ? { paddingBottom: immersiveCards ? 0 : statusToastHeight + 64, "--status-notice-space": `${statusToastHeight + (immersiveCards ? 0 : 64)}px` } as React.CSSProperties : undefined}>
+  return <main className="app-shell" onTouchStartCapture={captureCardTouch} onTouchEndCapture={finishControlTap}
+    onTouchMoveCapture={() => { afterSwipe.current = null; }} onTouchCancelCapture={() => { afterSwipe.current = null; }}>
+    <div className={`phone-stage${immersiveCards ? " is-immersive" : ""}`} data-speech-state={speechPlaybackState} data-speech-target={activeSpeechTarget ?? ""} style={speechNotice || offlineCacheWriteError || !networkOnline ? { paddingBottom: immersiveCards ? 0 : statusToastHeight + 64, "--status-notice-space": `${statusToastHeight + (immersiveCards ? 0 : 64)}px` } as React.CSSProperties : undefined}>
     <div inert={hasOpenDialog}>
     <div className="sr-only" aria-live="polite" aria-atomic="true">{screenAnnouncement}</div>
     {storageWriteError && <div className="storage-warning" role="alert"><div>

@@ -386,9 +386,11 @@ test("English learning content is announced with the correct language", () => {
 
 test("speech stops when the learner changes cards, screens or leaves the app", () => {
   assert.match(speechPlayback, /export function stopSpeech\(\)[\s\S]*activeUtterance = null[\s\S]*window\.speechSynthesis\.cancel\(\)/);
-  assert.match(page, /window\.addEventListener\("pagehide", stopSpeech\)/);
+  assert.match(page, /const handlePageHide = \(\) => \{[^}]*touchStart\.current = null;[^}]*stopSpeech\(\)/);
+  assert.match(page, /window\.addEventListener\("pagehide", handlePageHide\)/);
+  assert.match(page, /window\.removeEventListener\("pagehide", handlePageHide\)/);
   assert.match(page, /const currentReviewWordId = tab === "review" \? reviewWordsForSpeech\[Math\.min\(reviewIndex/);
-  const speechEffect = page.slice(page.indexOf("const automatic = hydrated && autoWordExamples"), page.indexOf('window.addEventListener("pagehide", stopSpeech)'));
+  const speechEffect = region("const automatic = hydrated && autoWordExamples", "const handlePageHide =");
   for (const dependency of ["autoWordExamples", "autoSentenceExamples", "currentSentence", "sentenceMode", "sentenceStage", "hasOpenDialog", "tab"]) assert.ok(speechEffect.includes(dependency));
   assert.match(speechEffect, /stopSpeech\(\)/);
   assert.match(speechEffect, /if \(alreadyStarted\) return/);
@@ -465,12 +467,11 @@ test("quiz input and restored quiz sessions enforce consistent bounded state", (
   assert.match(cleaner, /rawQuizResults\.length !== quizIndex \+ \(hasCurrentFeedback \? 1 : 0\)/);
 });
 
-test("reload opens the most recently used unfinished learning module", () => {
-  assert.match(page, /const latestSession = \[/);
-  assert.match(page, /\.sort\(\(left, right\) => right\.updatedAt - left\.updatedAt\)\[0\]/);
-  assert.match(page, /latestSession\?\.kind === "sentence"/);
-  assert.match(page, /latestSession\?\.kind === "pattern"/);
-  assert.match(page, /latestSession\?\.kind === "word"/);
+test("reload chooses the visible or most recently used module from cleaned snapshots", () => {
+  assert.match(page, /lessonToResume\(window, \{\s*word: storedActiveSession, sentence: storedSentenceActiveSession, pattern: storedPatternActiveSession/);
+  assert.match(page, /resume === "sentence"\) \{ setSentenceSection\("library"\); setTab\("sentences"\)/);
+  assert.match(page, /resume === "pattern"\) \{ setSentenceSection\("patterns"\); setTab\("sentences"\)/);
+  assert.match(page, /resume === "word"\) setTab\("learn"\)/);
 });
 
 test("sentence and pattern resume cards keep their own most recent section", () => {

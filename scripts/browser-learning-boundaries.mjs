@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { navigate, openLegacyWords } from './browser-navigation.mjs';
 import { verifyKeyboardActivation } from './keyboard-activation-checks.mjs';
+import { checkMobileLesson, mobileLessons } from './mobile-lesson-checks.mjs';
 import { settleLearningStorage } from './storage-settlement-checks.mjs';
 
 if (!process.env.PLAYWRIGHT_MODULE) throw new Error('Set PLAYWRIGHT_MODULE; see TESTING.md.');
@@ -114,6 +115,16 @@ for (const engine of ['chromium', 'webkit']) {
   }
 
   await verifyKeyboardActivation(check, origin);
+  for (const scenario of mobileLessons) {
+    const name = `mobile-lesson-${scenario}`;
+    try {
+      await checkMobileLesson(browser, origin, scenario);
+      results.push({ engine, name, status: 'PASS' });
+    } catch (error) {
+      results.push({ engine, name, status: 'FAIL', error: String(error) });
+    }
+    console.log(JSON.stringify(results.at(-1)));
+  }
 
   const finalWord = wordSnapshot({ ratings: { ...ratingsFor(wordIds, [2809]), 2808: 'difficult' } });
   await check('full-2809-word-course-last-card-correction-retry-pause-and-completion', {

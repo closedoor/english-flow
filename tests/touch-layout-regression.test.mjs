@@ -19,10 +19,11 @@ function arrow(name) {
 function fixture() {
   class Element { constructor(interactive = false) { this.interactive = interactive; } closest() { return this.interactive; } }
   const touchStart = { current: null };
-  const code = ts.transpileModule(`const hasCardSelection=${arrow('hasCardSelection')}; const cancelMultiCardSwipe=${arrow('cancelMultiCardSwipe')}; const beginCardSwipe=${arrow('beginCardSwipe')}; const endCardSwipe=${arrow('endCardSwipe')};`, {compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
-  const { beginCardSwipe, endCardSwipe, cancelMultiCardSwipe } = new Function('touchStart', 'Element', `${code};return {beginCardSwipe,endCardSwipe,cancelMultiCardSwipe};`)(touchStart, Element);
+  const handlers = ['hasCardSelection','captureCardTouch','beginCardSwipe','endCardSwipe','finishControlTap'];
+  const code = ts.transpileModule(handlers.map(name => `const ${name}=${arrow(name)};`).join('\n'), {compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
+  const { beginCardSwipe, endCardSwipe, captureCardTouch, finishControlTap } = new Function('touchStart', 'afterSwipe', 'Element', `${code};return {${handlers.join(',')}};`)(touchStart, {current:null}, Element);
   const moved=[];
-  return { touchStart, capture:cancelMultiCardSwipe, begin:beginCardSwipe, end:event=>endCardSwipe(event,direction=>moved.push(direction)), moved, Element };
+  return { touchStart, capture:captureCardTouch, finish:finishControlTap, begin:beginCardSwipe, end:event=>endCardSwipe(event,direction=>moved.push(direction)), moved, Element };
 }
 const finger=(x,y=100,identifier=1)=>({clientX:x,clientY:y,identifier});
 const defaultCard={ownerDocument:{getSelection:()=>null}};
@@ -62,6 +63,34 @@ test('vertical scrolling and short movements cannot navigate or reuse stale gest
 test('touches beginning on interactive controls are not card swipes',()=>{
   const f=fixture(); f.begin(event([finger(200)],[],new f.Element(true))); f.end(event([],[finger(10)]));
   assert.deepEqual(f.moved,[]);
+});
+function tapAfterFling(options = {}) {
+  const f = fixture(), hits = [];
+  const button = {
+    disabled: options.disabled, matches: () => !options.rating, click: () => hits.push('click'),
+    contains: node => node === button, ownerDocument: { elementFromPoint: () => options.outside ? null : button },
+  };
+  f.begin({ ...event([finger(280)]), timeStamp: 50 });
+  f.end({ ...event([], [finger(70)]), timeStamp: options.slow ? 600 : 180 });
+  const press = { ...event([finger(110)], [], new f.Element(button)), timeStamp: options.expired ? 2900 : 700, isTrusted: true };
+  const release = {
+    ...event([], [finger(options.dragged ? 170 : 110, 100, options.changedFinger ? 2 : 1)]),
+    timeStamp: press.timeStamp + (options.held ? 600 : 90), isTrusted: true, cancelable: !options.passive,
+    nativeEvent: {}, preventDefault() { this.nativeEvent.defaultPrevented = true; hits.push('prevent'); },
+  };
+  f.capture(press);
+  if (options.multi) f.capture(event([finger(110),finger(50,100,2)]));
+  f.finish(release);
+  f.capture(press);
+  f.finish(release);
+  assert.deepEqual(f.moved, [1]);
+  return hits;
+}
+test('only the first stationary tap after a fast swipe can replace a dropped playback or pager click',()=>{
+  assert.deepEqual(tapAfterFling(), ['prevent','click']);
+  for (const option of ['held','multi','dragged','outside','changedFinger','disabled','rating','passive','expired','slow']) {
+    assert.deepEqual(tapAfterFling({[option]:true}), [], option);
+  }
 });
 test('two fingers starting on separate controls cannot finish as a swipe; a new card does not inherit the old drag',()=>{
   const f=fixture();

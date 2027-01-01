@@ -80,7 +80,7 @@ test("small-screen dialogs scroll and key actions meet contrast and focus requir
 test("all speech controls expose an unavailable-browser message", () => {
   const shortSpeech = sourceBetween("const playSpeech", "const canReloadForUpdate");
   assert.match(shortSpeech, /if \(!speak\(text, rate\)\)/);
-  assert.match(shortSpeech, /setSpeechNotice\("[^"\n]+"\)/);
+  assert.match(shortSpeech, /setSpeechNotice\(reason => reason \?\? "[^"\n]+"\)/);
 
   const directSpeechCalls = [...page.matchAll(/\bspeak\(/g)];
   assert.equal(directSpeechCalls.length, 1, "UI speech buttons must use the feedback-aware playSpeech helper");

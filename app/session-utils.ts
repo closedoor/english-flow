@@ -11,6 +11,66 @@ export function acceptSessionRating<T>(
   return true;
 }
 
+// The reveal and rating buttons occupy the same space. A second tap there
+// belongs to the old control, even when React has already swapped the buttons.
+export type RecallTap = { lesson: readonly number[]; revealed: boolean; x: number; y: number; at: number };
+
+export function acceptRecallTap(
+  last: { current: RecallTap | null },
+  lesson: readonly number[],
+  revealed: boolean,
+  event: Pick<MouseEvent, "clientX" | "clientY" | "detail" | "timeStamp">,
+) {
+  const { clientX: x, clientY: y, timeStamp: at } = event;
+  if (!event.detail && !x && !y) {
+    last.current = null; // keyboard or assistive activation
+    return true;
+  }
+  const previous = last.current;
+  if (previous?.lesson === lesson && previous.revealed !== revealed
+    && at >= previous.at && at - previous.at < 350
+    && Math.hypot(x - previous.x, y - previous.y) <= 24) return false;
+  last.current = { lesson, revealed, x, y, at };
+  return true;
+}
+
+const lessonKinds = ["word", "sentence", "pattern"] as const;
+export type LessonKind = typeof lessonKinds[number];
+type Lessons = Record<LessonKind, { updatedAt: number } | null>;
+const lessonViewKey = "english-flow-visible-lesson-v1";
+
+function orderedLessons(lessons: Lessons) {
+  return lessonKinds.filter(kind => lessons[kind])
+    .sort((left, right) => lessons[right]!.updatedAt - lessons[left]!.updatedAt);
+}
+
+// A tab may be displaying an older lesson without any new rating or movement.
+// Match all three timestamps so a changed, removed or replaced course wins.
+function lessonView(kind: LessonKind, lessons: Lessons) {
+  return JSON.stringify([kind, ...lessonKinds.map(key => lessons[key]?.updatedAt)]);
+}
+
+export function lessonToResume(host: Pick<Window, "sessionStorage">, lessons: Lessons) {
+  const ordered = orderedLessons(lessons);
+  if (ordered.length > 1) {
+    try {
+      const view = host.sessionStorage.getItem(lessonViewKey);
+      return ordered.find(kind => lessonView(kind, lessons) === view) ?? ordered[0];
+    } catch { /* The saved courses remain available without tab storage. */ }
+  }
+  return ordered.at(0);
+}
+
+export function rememberLessonView(host: Pick<Window, "sessionStorage">, visible: LessonKind | null, lessons: Lessons) {
+  try {
+    if (visible && lessons[visible] && orderedLessons(lessons)[0] !== visible) {
+      host.sessionStorage.setItem(lessonViewKey, lessonView(visible, lessons));
+    } else {
+      host.sessionStorage.removeItem(lessonViewKey);
+    }
+  } catch { /* This optional hint must never block normal learning or saving. */ }
+}
+
 // A saved card position addresses the original ID list, before legacy repeats,
 // unavailable items or out-of-band sentences are removed.
 export function restoredCardIndex<T>(original: readonly T[] | undefined, stored: number | undefined, retained: readonly T[]) {
