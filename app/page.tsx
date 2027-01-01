@@ -63,7 +63,7 @@ type PatternSessionSnapshot = {
 type ActiveSessionSnapshot = {
   version: 1;
   continuous?: true;
-  kind?: "group" | "lookup";
+  kind: "group" | "lookup";
   updatedAt: number;
   path: LearnPath;
   mode: LearnMode;
@@ -323,8 +323,11 @@ function cleanActiveSession(value: unknown): ActiveSessionSnapshot | null {
   if (hasCurrentFeedback && rawQuizResults.at(-1) !== (item.quizFeedback === "correct")) return null;
   const quizFeedback = hasCurrentFeedback ? item.quizFeedback as "correct" | "wrong" : null;
   const quizResults = item.stage === "quiz" ? rawQuizResults : [];
-  const kind = item.kind === "group" || (item.kind === "lookup" && item.mode === "free" && wordIds.length === 1) ? item.kind : undefined;
-  return { version: 1, ...(item.continuous === true ? { continuous: true } : {}), ...(kind ? { kind } : {}), updatedAt: Number(item.updatedAt), path: item.path as LearnPath, mode: item.mode as LearnMode, wordIds, index, ratings, stage: item.stage as "cards" | "quiz", quizIndex, quizAnswer, quizFeedback, quizResults };
+  // Older v1 records can omit kind. Resolve it before comparing snapshots so
+  // opening a lesson does not advance its timestamp. A retry can have one word.
+  const kind = item.continuous !== true && item.mode === "free" && wordIds.length === 1 && item.kind !== "group"
+    ? "lookup" : "group";
+  return { version: 1, ...(item.continuous === true ? { continuous: true } : {}), kind, updatedAt: Number(item.updatedAt), path: item.path as LearnPath, mode: item.mode as LearnMode, wordIds, index, ratings, stage: item.stage as "cards" | "quiz", quizIndex, quizAnswer, quizFeedback, quizResults };
 }
 
 function localDateKey(date: Date) {
@@ -879,7 +882,7 @@ export default function Home() {
       setIndex(storedActiveSession.index);
       setCardRatings(storedActiveSession.ratings);
       setSessionMode(storedActiveSession.mode);
-      setWordSessionKind(storedActiveSession.kind ?? (storedActiveSession.mode === "free" && restoredWords.length === 1 ? "lookup" : "group"));
+      setWordSessionKind(storedActiveSession.kind);
       setSessionPath(storedActiveSession.path);
       setQuizIndex(storedActiveSession.quizIndex);
       setQuizAnswer(storedActiveSession.quizAnswer);
@@ -888,7 +891,7 @@ export default function Home() {
       setLearnStage(storedActiveSession.stage);
     } else {
       activeSessionResumeSnapshotRef.current = null;
-    setPausedWordSession(null);
+      setPausedWordSession(null);
       removeStoredValue(STORAGE.activeSession);
       setSessionWords(words.slice(0, normalizedSession.count));
     }
@@ -1058,8 +1061,8 @@ export default function Home() {
 
   useEffect(() => {
     if (!hydrated || externalUpdateDetected) return;
-    const paused = activeSessionResumeSnapshotRef.current;
-    const lookupOverGroup = wordSessionKind === "lookup" && paused && (paused.kind === "group" || paused.mode === "test" || paused.wordIds.length > 1);
+    const previous = activeSessionResumeSnapshotRef.current;
+    const lookupOverGroup = wordSessionKind === "lookup" && previous?.kind === "group";
     if (learnStage === "cards" || learnStage === "quiz") {
       // Looking up a word must not replace a paused learning range.
       if (lookupOverGroup) return;
@@ -1078,14 +1081,13 @@ export default function Home() {
         quizFeedback,
         quizResults,
       } satisfies Omit<ActiveSessionSnapshot, "updatedAt">;
-      const previous = activeSessionResumeSnapshotRef.current;
       const snapshot = { ...payload, updatedAt: sessionPayloadMatches(previous, payload) ? previous!.updatedAt : Date.now() } satisfies ActiveSessionSnapshot;
       activeSessionResumeSnapshotRef.current = snapshot;
       setPausedWordSession(snapshot);
       writeJson(STORAGE.activeSession, snapshot);
     } else if (learnStage === "result" && !lookupOverGroup) {
       activeSessionResumeSnapshotRef.current = null;
-    setPausedWordSession(null);
+      setPausedWordSession(null);
       removeStoredValue(STORAGE.activeSession);
     }
   }, [cardRatings, externalUpdateDetected, hydrated, index, learnStage, quizAnswer, quizFeedback, quizIndex, quizResults, sessionMode, sessionPath, sessionWords, wordContinuous, wordSessionKind]);
@@ -1669,30 +1671,33 @@ export default function Home() {
     setActiveSpeechTarget(getSpeechPlaybackState() === "idle" ? null : (target ?? null));
   };
 
+  // Capture on demand. Both export and the update guard need the latest
+  // in-memory state, including paused sessions whose disk write may have failed.
+  const captureLearningSnapshot = (): Record<StorageKey, unknown> => ({
+    [STORAGE.mastered]: mastered,
+    [STORAGE.difficult]: difficult,
+    [STORAGE.schedule]: schedule,
+    [STORAGE.days]: studyDays,
+    [STORAGE.session]: preferences,
+    [STORAGE.activeSession]: activeSessionResumeSnapshotRef.current,
+    [STORAGE.readingCompleted]: readingCompleted,
+    [STORAGE.readingLast]: readingLast,
+    [STORAGE.readingAnswers]: readingAnswers,
+    [STORAGE.sentenceSaved]: sentenceSaved,
+    [STORAGE.sentenceSeen]: sentenceSeen,
+    [STORAGE.sentenceMastered]: sentenceMastered,
+    [STORAGE.sentenceDifficult]: sentenceDifficult,
+    [STORAGE.sentencePreferences]: sentenceSetupPreferencesRef.current,
+    [STORAGE.sentenceActiveSession]: sentenceResumeSnapshotRef.current,
+    [STORAGE.patternMastered]: patternMastered,
+    [STORAGE.patternDifficult]: patternDifficult,
+    [STORAGE.patternActiveSession]: patternResumeSnapshotRef.current,
+    [STORAGE.practiceRotation]: practiceRotationRef.current,
+  });
+
   const canReloadForUpdate = () => {
     if (!hydrated || tab !== "progress" || hasOpenDialog || backupBusy || externalUpdateDetected || storageWriteError || !storageCoordinatorRef.current?.isIdle()) return false;
-    const snapshot: Record<StorageKey, unknown> = {
-        [STORAGE.mastered]: mastered,
-        [STORAGE.difficult]: difficult,
-        [STORAGE.schedule]: schedule,
-        [STORAGE.days]: studyDays,
-        [STORAGE.session]: preferences,
-        [STORAGE.activeSession]: activeSessionResumeSnapshotRef.current,
-        [STORAGE.readingCompleted]: readingCompleted,
-        [STORAGE.readingLast]: readingLast,
-        [STORAGE.readingAnswers]: readingAnswers,
-        [STORAGE.sentenceSaved]: sentenceSaved,
-        [STORAGE.sentenceSeen]: sentenceSeen,
-        [STORAGE.sentenceMastered]: sentenceMastered,
-        [STORAGE.sentenceDifficult]: sentenceDifficult,
-        [STORAGE.sentencePreferences]: sentenceSetupPreferencesRef.current,
-        [STORAGE.sentenceActiveSession]: sentenceResumeSnapshotRef.current,
-        [STORAGE.patternMastered]: patternMastered,
-        [STORAGE.patternDifficult]: patternDifficult,
-        [STORAGE.patternActiveSession]: patternResumeSnapshotRef.current,
-        [STORAGE.practiceRotation]: practiceRotationRef.current,
-      };
-    try { return isSnapshotPersisted(window.localStorage, snapshot); } catch { return false; }
+    try { return isSnapshotPersisted(window.localStorage, captureLearningSnapshot()); } catch { return false; }
   };
 
   const exportLearningBackup = async () => {
@@ -1701,29 +1706,7 @@ export default function Home() {
     setBackupNotice(null);
     setBackupBusy("export");
     try {
-      // Export the current session even when Safari cannot persist its latest
-      // changes. The resume refs also retain paused sessions between modules.
-      const snapshot: Record<StorageKey, unknown> = {
-        [STORAGE.mastered]: mastered,
-        [STORAGE.difficult]: difficult,
-        [STORAGE.schedule]: schedule,
-        [STORAGE.days]: studyDays,
-        [STORAGE.session]: preferences,
-        [STORAGE.activeSession]: activeSessionResumeSnapshotRef.current,
-        [STORAGE.readingCompleted]: readingCompleted,
-        [STORAGE.readingLast]: readingLast,
-        [STORAGE.readingAnswers]: readingAnswers,
-        [STORAGE.sentenceSaved]: sentenceSaved,
-        [STORAGE.sentenceSeen]: sentenceSeen,
-        [STORAGE.sentenceMastered]: sentenceMastered,
-        [STORAGE.sentenceDifficult]: sentenceDifficult,
-        [STORAGE.sentencePreferences]: sentenceSetupPreferencesRef.current,
-        [STORAGE.sentenceActiveSession]: sentenceResumeSnapshotRef.current,
-        [STORAGE.patternMastered]: patternMastered,
-        [STORAGE.patternDifficult]: patternDifficult,
-        [STORAGE.patternActiveSession]: patternResumeSnapshotRef.current,
-        [STORAGE.practiceRotation]: practiceRotationRef.current,
-      };
+      const snapshot = captureLearningSnapshot();
       const backup = createLearningBackup({ getItem: (key) => JSON.stringify(snapshot[key as StorageKey]) }, STORAGE_KEYS);
       const content = JSON.stringify(backup, null, 2);
       const date = localDateKey(new Date(backup.exportedAt));
@@ -1950,13 +1933,12 @@ export default function Home() {
     const snapshot = newestSnapshot(cleanActiveSession(readJson<unknown>(STORAGE.activeSession, null)), activeSessionResumeSnapshotRef.current);
     if (!snapshot) return;
     const restored = snapshot.wordIds.map((id) => STUDY_WORD_BY_ID.get(id)).filter((word): word is WordItem => Boolean(word));
-    const kind = snapshot.kind ?? (snapshot.mode === "free" && restored.length === 1 ? "lookup" : "group");
-    if (snapshot.stage === "cards") playAutomaticWordExample(restored[snapshot.index], snapshot.path, kind);
+    if (snapshot.stage === "cards") playAutomaticWordExample(restored[snapshot.index], snapshot.path, snapshot.kind);
     setSessionWords(restored);
     setSessionPath(snapshot.path);
     setSessionMode(snapshot.mode);
     setWordContinuous(snapshot.continuous === true);
-    setWordSessionKind(kind);
+    setWordSessionKind(snapshot.kind);
     setIndex(snapshot.index);
     setCardRatings(snapshot.ratings);
     setQuizIndex(snapshot.quizIndex);
@@ -2748,8 +2730,10 @@ export default function Home() {
     cardArrowHandlerRef.current = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
       if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      // Let the browser move the caret or collapse a selection without changing cards.
+      if (event.isComposing || event.keyCode === 229 || window.getSelection()?.isCollapsed === false) return;
       const target = event.target instanceof HTMLElement ? event.target : null;
-      if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
+      if (target?.isContentEditable || target?.closest('input, textarea, select, [contenteditable="true"]')) return;
       const direction = event.key === "ArrowLeft" ? -1 : 1;
       if (tab === "learn" && learnStage === "cards") {
         event.preventDefault();

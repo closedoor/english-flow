@@ -38,5 +38,25 @@ export async function verifyProtectedCardGestures(page, kind) {
     assert.equal(await card.locator(content).innerText(), text, gesture);
     assert.equal(await page.evaluate(key=>localStorage.getItem(key),key), saved, gesture);
     if (gesture !== 'second-finger-outside') assert.equal(await page.evaluate(()=>window.getSelection().toString()),text,gesture);
+    if (gesture === 'selection-appears') {
+      // Let the browser collapse the selection without changing the lesson.
+      await page.keyboard.press('ArrowRight');
+      await settleLearningStorage(page);
+      assert.equal(await card.locator(content).innerText(), text, 'arrow while selecting text');
+      assert.equal(await page.evaluate(key => localStorage.getItem(key), key), saved);
+    }
   }
+  // Simulate modern and legacy IME signals with no selection remaining.
+  const composingArrows = await card.evaluate(node => {
+    window.getSelection().removeAllRanges();
+    return ['isComposing', 'keyCode'].map(field => {
+      const event = new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true });
+      Object.defineProperty(event, field, { value: field === 'isComposing' ? true : 229 });
+      return node.dispatchEvent(event);
+    });
+  });
+  assert.deepEqual(composingArrows, [true, true], 'the input method owns its arrow keys');
+  await settleLearningStorage(page);
+  assert.equal(await card.locator(content).innerText(), text, 'IME must not flip cards');
+  assert.equal(await page.evaluate(key => localStorage.getItem(key), key), saved);
 }

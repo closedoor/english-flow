@@ -87,7 +87,7 @@ test("a revealed blank answer survives session cleaning while impossible success
     ...helpers, isLearnPath: (path) => path === "frequency", STUDY_WORD_IDS: new Set([1, 2, 3]), DAY: 86_400_000, ACTIVE_SESSION_TTL: 30 * 86_400_000,
   });
   const snapshot = { version: 1, updatedAt: Date.now(), path: "frequency", mode: "test", stage: "quiz", wordIds: [1, 2, 3], index: 2, ratings: { 1: "known", 2: "known", 3: "known" }, quizIndex: 1, quizAnswer: "", quizFeedback: "wrong", quizResults: [true, false] };
-  assert.deepEqual(plain(clean(snapshot)), snapshot);
+  assert.deepEqual(plain(clean(snapshot)), { ...snapshot, kind: "group" });
   assert.equal(clean({ ...snapshot, quizFeedback: "correct", quizResults: [true, true] }), null);
   assert.equal(clean({ ...snapshot, quizResults: [true] }), null);
 });
@@ -138,8 +138,11 @@ test("single-word group and lookup sessions retain their navigation identity thr
   });
   const snapshot = { version: 1, updatedAt: Date.now(), path: "frequency", mode: "free", stage: "cards", wordIds: [1], index: 0, ratings: {}, quizIndex: 0, quizAnswer: "", quizFeedback: null, quizResults: [] };
   for (const kind of ["group", "lookup"]) assert.deepEqual(plain(clean({ ...snapshot, kind })), { ...snapshot, kind });
-  assert.deepEqual(plain(clean(snapshot)), snapshot, "old backup snapshots remain valid without the new optional field");
-  assert.equal(clean({ ...snapshot, kind: "invalid" }).kind, undefined);
+  const inferred = { ...snapshot, kind: "lookup" };
+  assert.deepEqual(plain(clean(snapshot)), inferred, "untagged legacy free single cards remain lookups");
+  assert.deepEqual(plain(clean({ ...snapshot, kind: "invalid" })), inferred, "unrecognized tags use the legacy fallback");
+  assert.deepEqual(plain(clean({ ...snapshot, continuous: true })), { ...snapshot, continuous: true, kind: "group" });
+  assert.equal(clean({ ...snapshot, continuous: true, kind: "lookup" }), null, "explicit contradictory tags are rejected");
 });
 
 const reviewCode = compile([

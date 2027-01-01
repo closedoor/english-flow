@@ -23,10 +23,12 @@ const constants = extract("const STORAGE =", "const tabItems:");
 const localCalendar = extract("function localDateKey(", "function formatReviewDue(");
 const STORAGE = vm.runInNewContext(compile(`${constants}\nSTORAGE;`));
 const keys = Object.values(STORAGE);
-const exportCode = compile(`${constants}\n${localCalendar}\n${extract("const exportLearningBackup =", "const chooseBackupFile =")}\nexportLearningBackup();`);
+const snapshotSource = extract("const captureLearningSnapshot =", "const canReloadForUpdate =");
+const exportCode = compile(`${constants}\n${localCalendar}\n${snapshotSource}\n${extract("const exportLearningBackup =", "const chooseBackupFile =")}\nexportLearningBackup();`);
 const resetSource = extract("const resetLearningProgress =", "const addDifficult =");
 const resetCode = compile(`${constants}\n${resetSource}\nresetLearningProgress();`);
-const reloadCode = compile(`${constants}\n${extract("const canReloadForUpdate =", "const exportLearningBackup =")}\ncanReloadForUpdate();`);
+const reloadSource = `${constants}\n${snapshotSource}\n${extract("const canReloadForUpdate =", "const exportLearningBackup =")}`;
+const reloadCode = compile(`${reloadSource}\ncanReloadForUpdate();`);
 const restoreCode = compile(`${constants}\n${extract("const restoreLearningBackup =", "const resetLearningProgress =")}\nrestoreLearningBackup();`);
 
 function currentSession() {
@@ -86,6 +88,35 @@ test("export includes unsaved learning and paused sessions even when storage is 
     assert.deepEqual(busy, ["export", null]);
     assert.equal(lock.current, false);
   }
+});
+
+test("an update checks every exported field, including late changes in a paused session", async () => {
+  const current = currentSession();
+  let file;
+  await vm.runInNewContext(exportCode, {
+    ...current, ...backup, File, backupActionLock: { current: false }, setBackupBusy() {}, setBackupNotice() {},
+    navigator: { canShare: () => true, share: async payload => { file = payload.files[0]; } },
+  });
+  const { data } = JSON.parse(await file.text());
+  const disk = new Map(Object.entries(data).map(([key, value]) => [key, JSON.stringify(value)]));
+  const canReload = vm.runInNewContext(compile(`${reloadSource}\ncanReloadForUpdate;`), {
+    ...current, ...version, window: { localStorage: { getItem: key => disk.get(key) ?? null } },
+    hydrated: true, tab: "progress", hasOpenDialog: false, backupBusy: null, externalUpdateDetected: false,
+    storageWriteError: false, storageCoordinatorRef: { current: { isIdle: () => true } },
+  });
+  assert.equal(canReload(), true);
+  for (const key of keys) {
+    const original = disk.get(key);
+    disk.delete(key);
+    assert.equal(canReload(), false, `unsaved ${key} must prevent reload`);
+    disk.set(key, original);
+  }
+  assert.equal(canReload(), true);
+  const ref = current.activeSessionResumeSnapshotRef;
+  ref.current = { ...ref.current, index: 0 };
+  assert.equal(canReload(), false);
+  disk.set(STORAGE.activeSession, JSON.stringify(ref.current));
+  assert.equal(canReload(), true);
 });
 
 test("export names the actual shared file with the local date and keeps its UTC backup timestamp", async () => {

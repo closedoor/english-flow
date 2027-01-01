@@ -29,7 +29,8 @@ function findSync(node) {
 }
 findSync(ast);
 assert.ok(syncElement, "render the actual stale-window dialog JSX");
-const code = compile(`${constants}\n${localCalendar}\n${extract("const exportLearningBackup =", "const chooseBackupFile =")}\nglobalThis.renderSync = () => (${syncElement.getText(ast)});`);
+const capture = extract("const captureLearningSnapshot =", "const canReloadForUpdate =");
+const code = compile(`${constants}\n${localCalendar}\n${capture}\n${extract("const exportLearningBackup =", "const chooseBackupFile =")}\nglobalThis.renderSync = () => (${syncElement.getText(ast)});`);
 const nodes = tree => tree && typeof tree === "object"
   ? [tree, ...(tree.children ?? []).flatMap(nodes)] : [];
 const text = tree => tree == null || typeof tree === "boolean" ? ""

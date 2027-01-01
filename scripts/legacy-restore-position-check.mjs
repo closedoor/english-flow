@@ -31,9 +31,15 @@ export async function checkLegacyRestorePosition(browser, url, kind, expectedCom
     assert.equal(await download.failure(), null);
     const backup = JSON.parse(await readFile(await download.path(), 'utf8'));
     assert.equal(backup.formatVersion, 1);
+    const updatedAt = Date.now() - 60_000;
     backup.data[test.mastered] = [1];
     backup.data[test.key] = { version: 1, ...test.fields, [test.ids]: [1, 1, 2, 3], index: 2,
-      ratings: { 1: 'known' }, updatedAt: Date.now() };
+      ratings: { 1: 'known' }, updatedAt };
+    // An older untagged course must neither displace the latest sentence on
+    // the next launch nor become a temporary lookup just because it has one ID.
+    const olderWord = { version: 1, ...cases.word.fields, continuous: true,
+      updatedAt: updatedAt - 45 * 86_400_000, wordIds: [7], index: 0, ratings: {} };
+    if (kind === 'sentence') backup.data[cases.word.key] = olderWord;
     await page.locator('input[type="file"]').setInputFiles({ name: 'legacy-paused-course.json',
       mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) });
     const confirmed = page.locator('.restore-dialog').getByRole('button', { name: '确认恢复', exact: true });
@@ -49,8 +55,18 @@ export async function checkLegacyRestorePosition(browser, url, kind, expectedCom
       assert.deepEqual(course[test.ids], [1, 2, 3]);
       assert.equal(course.index, index);
       assert.deepEqual(course.ratings, ratings);
+      if (index === 1) assert.equal(course.updatedAt, updatedAt, 'opening a course is not a new rating or move');
+      if (kind === 'sentence') {
+        const word = await stored(cases.word.key);
+        assert.equal(word?.kind, 'group');
+        assert.equal(word.continuous, true);
+        assert.deepEqual(word.wordIds, olderWord.wordIds);
+        assert.equal(word.updatedAt, olderWord.updatedAt);
+      }
       assert.deepEqual(await stored(test.mastered), [1]);
     }
+    await assertRestored(1, { 1: 'known' });
+    await page.reload({ waitUntil: 'domcontentloaded' });
     await assertRestored(1, { 1: 'known' });
     await page.getByRole('button', { name: '还不熟悉', exact: true }).click();
     await assertRestored(2, { 1: 'known', 2: 'difficult' });
@@ -59,7 +75,7 @@ export async function checkLegacyRestorePosition(browser, url, kind, expectedCom
     await assertRestored(2, { 1: 'known', 2: 'difficult' });
     assert.deepEqual(await stored(test.difficult), [2]);
     assert.deepEqual(errors, []);
-    return { kind, restoredId: 2, resumedIdAfterRatingAndReload: 3 };
+    return { kind, restoredId: 2, recencyPreserved: true, resumedIdAfterRatingAndReload: 3 };
   } finally {
     await context.close();
   }

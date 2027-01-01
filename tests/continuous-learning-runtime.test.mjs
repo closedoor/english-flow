@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
-import { sentenceRanges } from "./learning-modules.mjs";
+import { backupApi, sentenceRanges } from "./learning-modules.mjs";
 
 const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
 const compile = (source) => ts.transpileModule(source, {
@@ -42,7 +42,7 @@ const source = compile(`${helpers.map((name) => {
 }).join("\n")}\n${actions.map((name) => {
   assert.ok(initializers.has(name), `missing real action ${name}`);
   return `const ${name} = ${initializers.get(name)};`;
-}).join("\n")}\n({ ${actions.join(",")}, persistWord: ${wordEffect}, persistSentence: ${sentenceEffect} });`);
+}).join("\n")}\n({ ${actions.join(",")}, cleanActiveSession, persistWord: ${wordEffect}, persistSentence: ${sentenceEffect} });`);
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
 function runtime(patch = {}, stored = {}) {
@@ -90,6 +90,8 @@ function runtime(patch = {}, stored = {}) {
   });
   for (const key of Object.keys(state)) context[`set${key[0].toUpperCase()}${key.slice(1)}`] = (value) => { state[key] = typeof value === "function" ? value(state[key]) : value; };
   const handlers = vm.runInContext(source, context);
+  // Hydration cleans the disk record before placing it in the in-memory ref.
+  wordResume.current = plain(handlers.cleanActiveSession(wordResume.current));
   function sync() {
     Object.assign(state, { path: state.preferences.path, mode: state.preferences.mode, count: state.preferences.count });
     Object.assign(context, state);
@@ -400,6 +402,52 @@ test("legacy sentence groups keep their original IDs, mode and ratings after cou
     assert.equal(app.state.sentenceMode, mode);
     assert.deepEqual(plain(app.state.sentenceRatings), snapshot.ratings);
     assert.deepEqual(app.snapshot("sentence"), snapshot);
+  }
+});
+
+test("untagged word sessions retain their last activity time until a learner actually changes a card", () => {
+  const updatedAt = Date.now() - 86_400_000;
+  const legacy = { version: 1, updatedAt, path: "frequency", mode: "free", stage: "cards",
+    wordIds: [1, 2, 3], index: 1, ratings: { 1: "known" }, quizIndex: 0, quizAnswer: "", quizFeedback: null, quizResults: [] };
+  for (const snapshot of [
+    legacy,
+    { ...legacy, wordIds: [2], index: 0, ratings: {} },
+    { ...legacy, mode: "test", stage: "quiz", ratings: { 1: "known", 2: "known", 3: "difficult" }, quizAnswer: "wo" },
+  ]) {
+    const app = runtime({}, { word: JSON.stringify(snapshot) });
+    app.invoke("resumeWordSession");
+    const restored = app.snapshot("word");
+    assert.equal(restored.updatedAt, updatedAt, "inferring the old lesson type must not reorder paused lessons");
+    assert.equal(restored.quizAnswer, snapshot.quizAnswer);
+    if (snapshot === legacy) {
+      app.invoke("moveCard", 1);
+      assert.equal(app.snapshot("word").index, 2);
+      assert.ok(app.snapshot("word").updatedAt > updatedAt);
+    }
+  }
+});
+
+test("an untagged one-word continuous course remains a group through lookup, backup and repeated reload", () => {
+  const original = { version: 1, continuous: true, updatedAt: Date.now() - 45 * 86_400_000, path: "frequency",
+    mode: "free", stage: "cards", wordIds: [7], index: 0, ratings: {}, quizIndex: 0, quizAnswer: "", quizFeedback: null, quizResults: [] };
+  const key = "wordflow-active-session-v1";
+  const disk = new Map([[key, JSON.stringify(original)]]);
+  const storage = { getItem: k => disk.get(k) ?? null, setItem: (k, v) => disk.set(k, v), removeItem: k => disk.delete(k) };
+  for (let pass = 0; pass < 2; pass++) {
+    const app = runtime({}, { word: disk.get(key) });
+    app.invoke("resumeWordSession");
+    assert.equal(app.state.wordSessionKind, "group");
+    assert.deepEqual(app.speech, [{ kind: "word", text: "Example 7.", times: 3 }]);
+    const resumed = app.saved.get("word");
+    assert.deepEqual(JSON.parse(resumed), { ...original, kind: "group" });
+    app.invoke("openLearningSetup");
+    app.invoke("startSingleWord", app.words[21]);
+    app.invoke("finishCard", true);
+    assert.equal(app.saved.get("word"), resumed);
+    const backup = backupApi.createLearningBackup({ getItem: () => resumed }, [key]);
+    assert.equal(backupApi.isLearningBackup(backup, [key]), true);
+    assert.equal(backupApi.isBackupContentCompatible(backup, { word: id => id === 7 }), true);
+    assert.equal(backupApi.restoreLearningBackupData(storage, [key], backup), true);
   }
 });
 
