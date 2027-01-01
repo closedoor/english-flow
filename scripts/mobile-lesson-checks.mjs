@@ -171,12 +171,74 @@ async function checkResume(page, first) {
   await checkTemporaryLookup(page, first);
 }
 
-export const mobileLessons = ['word', 'sentence', 'recall'];
+async function checkInterruption(page, kind) {
+  await enter(page, kind);
+  const before = await records(page);
+  const rating = page.locator('.learn-actions .primary-action');
+  const box = await rating.boundingBox();
+  const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const chromium = page.context().browser().browserType().name() === 'chromium';
+  const cdp = chromium ? await page.context().newCDPSession(page) : null;
+  try {
+    if (cdp) await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+    else await rating.dispatchEvent('pointerdown', { pointerType: 'touch' });
+    await page.evaluate(() => {
+      const old = window.lessonAudio.current;
+      Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+      old.onend(); // The last audio callback can precede the visibility event.
+      document.dispatchEvent(new Event('visibilitychange'));
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+      document.querySelector('.learn-actions .secondary-action').click();
+      delete document.hidden;
+      document.dispatchEvent(new Event('visibilitychange'));
+      old.onstart(); old.onend(); old.onerror({ error: 'interrupted' });
+    });
+    if (cdp) await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    else await rating.dispatchEvent('click', { detail: 1, clientX: point.x, clientY: point.y });
+  } finally { await cdp?.detach(); }
+  assert.deepEqual(await records(page), before, 'unlocking cannot complete a rating or move a card');
+  assert.equal(await page.evaluate(() => window.lessonAudio.calls.length), 1);
+  assert.equal(await page.locator('.phone-stage').getAttribute('data-speech-state'), 'idle');
+
+  const slow = page.getByRole('button', { name: '慢速播放' });
+  await slow.tap();
+  await settleLearningStorage(page);
+  const text = await page.locator(kind === 'word' ? '.example-box p' : '.sentence-english').innerText();
+  assert.equal(await page.evaluate(() => window.lessonAudio.current?.text), text);
+  await page.evaluate(() => {
+    const old = window.lessonAudio.current;
+    navigator.mediaDevices.dispatchEvent(new Event('devicechange'));
+    navigator.mediaDevices.dispatchEvent(new Event('devicechange'));
+    old.onstart(); old.onend(); old.onerror({ error: 'interrupted' });
+  });
+  await page.locator('.speech-warning').filter({ hasText: '蓝牙耳机' }).waitFor();
+  assert.ok(await page.evaluate(() => window.lessonAudio.current === null && window.lessonAudio.calls.length === 2));
+  await slow.tap();
+  await settleLearningStorage(page);
+  assert.equal(await page.evaluate(() => window.lessonAudio.current?.text), text);
+  await page.evaluate(() => {
+    const old = window.lessonAudio.current;
+    document.dispatchEvent(new Event('freeze'));
+    document.dispatchEvent(new Event('resume'));
+    old.onend();
+  });
+  assert.deepEqual(await records(page), before);
+  assert.ok(await page.evaluate(() => window.lessonAudio.current === null && window.lessonAudio.calls.length === 3));
+  await page.locator('.sentence-pager button:last-child').tap();
+  const next = JSON.parse((await records(page))[kind === 'word' ? wordKey : sentenceKey]);
+  assert.equal(next.index, 1);
+  assert.deepEqual(next.ratings, {});
+  assert.equal(await page.evaluate(() => window.lessonAudio.current?.text),
+    await page.locator(kind === 'word' ? '.example-box p' : '.sentence-english').innerText());
+}
+
+export const mobileLessons = ['word', 'sentence', 'recall', 'interrupt-word', 'interrupt-sentence'];
 export async function checkMobileLesson(browser, url, scenario, expectedCommit) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
   try {
     await context.addInitScript(() => {
       const audio = window.lessonAudio = { current: null, calls: [] };
+      Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: new EventTarget() });
       Object.defineProperty(window, 'SpeechSynthesisUtterance', { configurable: true, value: class { constructor(text) { this.text = text; } } });
       Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: {
         getVoices: () => [], cancel() { audio.current = null; }, resume() {}, paused: false,
@@ -197,6 +259,7 @@ export async function checkMobileLesson(browser, url, scenario, expectedCommit) 
     await page.goto(url, { waitUntil: 'domcontentloaded' });
     await page.locator('.bottom-nav').waitFor();
     if (scenario === 'recall') await checkRecall(page);
+    else if (scenario.startsWith('interrupt-')) await checkInterruption(page, scenario.slice('interrupt-'.length));
     else await checkResume(page, scenario);
     if (expectedCommit) assert.equal(await page.locator('meta[name="english-flow-build"]').getAttribute('content'), expectedCommit);
     assert.deepEqual(errors, []);

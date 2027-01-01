@@ -9,7 +9,7 @@ const compiled = ts.transpileModule(helper, { compilerOptions: { target: ts.Scri
 const { speechFailureMessage } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`);
 
 test('native speech failures explain an actionable reason in the attempted language', () => {
-  for (const [code, action] of [['audio-busy', '暂停其他音频'], ['audio-hardware', '蓝牙输出'], ['network', '检查网络'], ['text-too-long', '长度限制']]) {
+  for (const [code, action] of [['audio-busy', '暂停其他音频'], ['audio-hardware', '蓝牙输出'], ['device-change', '蓝牙耳机'], ['interrupted', '耳机连接'], ['network', '检查网络'], ['text-too-long', '长度限制']]) {
     for (const prefix of ['', 'chinese-']) {
       const message = speechFailureMessage(prefix + code);
       assert.ok(message.startsWith(prefix ? '中文' : '英文'));

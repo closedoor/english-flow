@@ -9,7 +9,7 @@ import { createLearningStorageCoordinator, type LearningStorageCoordinator } fro
 import { corePatterns, patternCategories, type PatternCategory } from "./pattern-data";
 import { BACKUP_MAX_BYTES, createLearningBackup, isBackupContentCompatible, isLearningBackup, readLearningStorage, restoreLearningBackupData, type LearningBackup } from "./backup-data";
 import { CURATED_SENTENCE_TOTAL, TOTAL_SENTENCE_COUNT, isSentenceBand, isSentenceIdInBand, isValidSentenceId, sentenceBandCapacity, type SentenceBand } from "./sentence-ranges";
-import { getSpeechPlaybackState, SPEECH_ERROR_EVENT, SPEECH_PLAYBACK_EVENT, speak, startBilingualSentenceSpeech, startRepeatedSpeech, stopSpeech, type SpeechPlaybackState } from "./speech-playback";
+import { getSpeechPlaybackState, interruptSpeech, SPEECH_ERROR_EVENT, SPEECH_PLAYBACK_EVENT, speak, startBilingualSentenceSpeech, startRepeatedSpeech, stopSpeech, type SpeechPlaybackState } from "./speech-playback";
 import { acceptRecallTap, acceptSessionRating, blankAnswerInSentence, hasUnfinishedRatings, lessonToResume, missedQuizWords, newestSnapshot, nextReviewStage, nextScheduledReview, nextUnratedIndex, normalizeQuizAnswer, rememberLessonView, restoredCardIndex, reviewIntervalDays, scheduleMasteredWord, selectContinuousSession, takeRotatedSpread, type LessonKind, type RecallTap } from "./session-utils";
 
 type Tab = "home" | "learn" | "sentences" | "review" | "progress";
@@ -517,6 +517,8 @@ export default function Home() {
   const hasOpenDialog = activeDialog !== null;
   const touchStart = useRef<{ x: number; y: number; identifier: number; card: HTMLElement; at: number } | null>(null);
   const afterSwipe = useRef<number | { button: HTMLButtonElement; finger: React.Touch; at: number } | null>(null);
+  const pageSuspended = useRef(false);
+  const interruptedPress = useRef(false);
   const cardActionLock = useRef<{ items: readonly WordItem[]; until: number } | null>(null);
   const sentenceActionLock = useRef<{ items: readonly number[]; until: number } | null>(null);
   const lastRecallTap = useRef<RecallTap | null>(null);
@@ -952,14 +954,7 @@ export default function Home() {
       }
     };
     const refreshWhenVisible = () => {
-      if (document.hidden) {
-        touchStart.current = null;
-        afterSwipe.current = null;
-        lastRecallTap.current = null;
-        stopSpeech();
-        return;
-      }
-      refreshClocks();
+      if (!document.hidden) refreshClocks();
     };
     const reviewTimer = window.setInterval(refreshClocks, 30_000);
     document.addEventListener("visibilitychange", refreshWhenVisible);
@@ -1498,22 +1493,43 @@ export default function Home() {
     sentenceExampleStartedRef.current = null;
     if (alreadyStarted) return;
     stopSpeech();
-    if (document.hidden || navigator.userActivation?.hasBeenActive === false) return;
+    if (pageSuspended.current || document.hidden || navigator.userActivation?.hasBeenActive === false) return;
     if (automatic) startRepeatedSpeech(current.example, 3);
     else if (automaticSentence) startBilingualSentenceSpeech(currentSentence.text, currentSentence.translation);
   }, [autoWordExamples, autoSentenceExamples, current?.id, current?.example, currentPattern?.id, currentReviewWordId, currentSentence, hasOpenDialog, hydrated, learnStage, patternDrillIndex, patternStage, quizWord?.id, reviewView, sentenceMode, sentenceSection, sentenceStage, sessionPath, tab, wordSessionKind, current]);
 
   useEffect(() => {
     const handlePageHide = () => {
+      pageSuspended.current = true;
+      interruptedPress.current = true;
       touchStart.current = null;
       afterSwipe.current = null;
       lastRecallTap.current = null;
       stopSpeech();
     };
+    const handlePageShow = () => { pageSuspended.current = document.hidden; };
+    const visibilityChanged = () => document.hidden ? handlePageHide() : handlePageShow();
+    document.addEventListener("visibilitychange", visibilityChanged);
+    document.addEventListener("freeze", handlePageHide);
+    document.addEventListener("resume", handlePageShow);
     window.addEventListener("pagehide", handlePageHide);
+    window.addEventListener("pageshow", handlePageShow);
+    // A device change does not identify the new output. Never start audio
+    // on reconnection, request access to devices or enumerate them.
+    const deviceChanged = () => interruptSpeech("device-change");
+    let media: MediaDevices | undefined;
+    try {
+      media = navigator.mediaDevices;
+      media?.addEventListener?.("devicechange", deviceChanged);
+    } catch { /* Device notifications are optional. */ }
     return () => {
       stopSpeech();
+      document.removeEventListener("visibilitychange", visibilityChanged);
+      document.removeEventListener("freeze", handlePageHide);
+      document.removeEventListener("resume", handlePageShow);
       window.removeEventListener("pagehide", handlePageHide);
+      window.removeEventListener("pageshow", handlePageShow);
+      media?.removeEventListener?.("devicechange", deviceChanged);
     };
   }, []);
 
@@ -1686,6 +1702,18 @@ export default function Home() {
     const button = event.target.closest("button");
     if (button && !button.disabled && button.matches(".word-slow, .sentence-slow, .word-card .sound-button, .word-card .example-box button, .sentence-pager button")) {
       afterSwipe.current = { button, finger: event.touches[0], at: event.timeStamp };
+    }
+  };
+
+  // A finger held over a button during a lock can produce a fresh-looking
+  // click on release. Require a new press, without blocking keyboard clicks.
+  const beginPress = () => {
+    interruptedPress.current = pageSuspended.current || document.hidden;
+  };
+  const guardInterruptedClick = (event: React.MouseEvent<HTMLElement>) => {
+    if (pageSuspended.current || document.hidden || (interruptedPress.current && (event.detail || event.clientX || event.clientY))) {
+      event.preventDefault();
+      event.stopPropagation();
     }
   };
 
@@ -2812,6 +2840,7 @@ export default function Home() {
   const cardArrowHandlerRef = useRef<(event: KeyboardEvent) => void>(() => {});
   useEffect(() => {
     cardArrowHandlerRef.current = (event: KeyboardEvent) => {
+      if (pageSuspended.current || document.hidden) return;
       if (event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
       if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
       // Let the browser move the caret or collapse a selection without changing cards.
@@ -2845,7 +2874,8 @@ export default function Home() {
 
   if (!wordData || !hydrated) return <main className="app-shell"><div className="phone-stage app-loading" role={storageReadError ? "alert" : "status"} aria-live="polite"><div className="loading-mark" aria-hidden="true">EN</div><b>{storageReadError ? "学习记录暂时无法读取" : wordDataLoadError ? "核心词库暂时没有加载成功" : "词流英语"}</b><span>{storageReadError ? "已暂停恢复和保存，现有记录没有被覆盖。请确认浏览器允许本机存储后重试。" : wordDataLoadError ? (networkOnline ? "已保存成功下载的数据；可以先重试缺少部分，仍失败时再重新载入页面。" : "当前处于离线状态，联网后会自动继续载入。") : wordDataLoadedPacks ? `核心词库已加载 ${wordDataLoadedPacks}/3，正在继续…` : "正在载入核心词库并恢复学习进度…"}</span>{!storageReadError && !wordDataLoadError && <div className="loading-progress" aria-hidden="true"><span style={{ width: `${Math.max(14, Math.round((wordDataLoadedPacks / 3) * 100))}%` }} /></div>}{storageReadError ? <div className="app-loading-actions"><button onClick={() => { setStorageReadError(false); setStorageReadAttempt((value) => value + 1); }}>重试读取记录</button><button onClick={() => window.location.reload()}>重新载入页面</button></div> : wordDataLoadError && <div className="app-loading-actions"><button disabled={!networkOnline} onClick={() => { setWordDataLoadError(false); setWordDataLoadedPacks(0); setWordDataLoadAttempt((value) => value + 1); }}>重试核心词库</button><button onClick={() => window.location.reload()}>重新载入页面</button></div>}</div></main>;
 
-  return <main className="app-shell" onTouchStartCapture={captureCardTouch} onTouchEndCapture={finishControlTap}
+  return <main className="app-shell" onPointerDownCapture={beginPress} onClickCapture={guardInterruptedClick}
+    onTouchStartCapture={event => { beginPress(); captureCardTouch(event); }} onTouchEndCapture={finishControlTap}
     onTouchMoveCapture={() => { afterSwipe.current = null; }} onTouchCancelCapture={() => { afterSwipe.current = null; }}>
     <div className={`phone-stage${immersiveCards ? " is-immersive" : ""}`} data-speech-state={speechPlaybackState} data-speech-target={activeSpeechTarget ?? ""} style={speechNotice || offlineCacheWriteError || !networkOnline ? { paddingBottom: immersiveCards ? 0 : statusToastHeight + 64, "--status-notice-space": `${statusToastHeight + (immersiveCards ? 0 : 64)}px` } as React.CSSProperties : undefined}>
     <div inert={hasOpenDialog}>

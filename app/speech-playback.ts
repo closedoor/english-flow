@@ -62,7 +62,7 @@ function watchSpeechStartup(run: number, utterance: SpeechSynthesisUtterance, re
   // User-paused queues are watched only after the user resumes playback.
   if (playbackState === "paused") return;
   startupTimer = setTimeout(() => {
-    if (run !== playbackRun || activeUtterance !== utterance || activeUtteranceStarted) return;
+    if (run !== playbackRun || activeUtterance !== utterance || activeUtteranceStarted || stopIfHidden()) return;
     if (recover?.()) return;
     reportSpeech("failed", utterance, "start-timeout");
     emitSpeechError(utterance.lang === "zh-CN" ? "chinese-start-timeout" : "start-timeout");
@@ -91,6 +91,7 @@ function preferredVoice(language: string) {
 function usesPlatformVoice(language: string) {
   const override = voiceOverrides.get(language);
   if (override !== undefined) return override;
+  if (window.navigator?.onLine === false && preferredVoice(language)?.localService) return false;
   // Apple enumerates voices that need not be usable yet, including custom and
   // novelty voices. Let AVSpeechSynthesizer resolve the requested language.
   return /iP(?:hone|ad|od)|Macintosh/.test(window.navigator?.userAgent ?? "");
@@ -190,10 +191,50 @@ export function stopSpeech() {
   return stopped;
 }
 
+// Visibility can change before the visibilitychange listener runs. Never
+// enqueue another repetition or a delayed retry in that gap.
+function stopIfHidden() {
+  if (typeof document === "undefined" || !document.hidden) return false;
+  stopSpeech();
+  return true;
+}
+
+export function interruptSpeech(reason: "device-change" | "interrupted") {
+  if (!activeUtterance && diagnostic.phase !== "recovering") return;
+  const utterance = activeUtterance;
+  if (!stopSpeech() || (typeof document !== "undefined" && document.hidden)) return;
+  reportSpeech("failed", utterance ?? undefined, reason);
+  emitSpeechError(diagnostic.language === "zh-CN" ? `chinese-${reason}` : reason);
+}
+
+// A disconnected output can lose the end/error callbacks after a real start.
+// Only trust a queue we have observed speaking. Two empty checks tolerate a
+// late end event. Never infer completion or start another segment on a timer.
+function watchStartedQueue(current: () => boolean) {
+  let observedSpeaking = false;
+  let wasEmpty = false;
+  const check = () => {
+    if (!current()) return;
+    try {
+      const { speaking, pending, paused } = window.speechSynthesis;
+      if (typeof speaking !== "boolean" || typeof pending !== "boolean") return;
+      if (speaking) observedSpeaking = true;
+      const empty = playbackState !== "paused" && observedSpeaking && !speaking && !pending;
+      if (playbackState !== "paused" && (paused || (empty && wasEmpty))) {
+        interruptSpeech("interrupted");
+        return;
+      }
+      wasEmpty = empty;
+    } catch { return; }
+    recoveryTimer = setTimeout(check, 750);
+  };
+  check();
+}
+
 function queueUtterance(run: number, text: string, rate: number, language: string,
   onStart: () => void, onEnd: () => void, onFailure: (error: string) => void,
-  recovery = { used: false }, usePlatformVoice = usesPlatformVoice(language)) {
-  if (run !== playbackRun) return false;
+  recovery = { used: false, remember: true }, usePlatformVoice = usesPlatformVoice(language)) {
+  if (run !== playbackRun || stopIfHidden()) return false;
   let utterance: SpeechSynthesisUtterance;
   try {
     // Permission can change between repetitions or while waiting to retry.
@@ -209,7 +250,7 @@ function queueUtterance(run: number, text: string, rate: number, language: strin
   activeUtterance = utterance;
   activeUtteranceStarted = false;
   reportSpeech("requested", utterance);
-  const current = () => run === playbackRun && activeUtterance === utterance;
+  const current = () => run === playbackRun && activeUtterance === utterance && !stopIfHidden();
   const recover = (platformVoice: boolean, cancelStalledQueue = false) => {
     if (!current() || activeUtteranceStarted || recovery.used) return false;
     recovery.used = true;
@@ -241,9 +282,13 @@ function queueUtterance(run: number, text: string, rate: number, language: strin
     if (!current()) return;
     activeUtteranceStarted = true;
     clearStartupTimer();
-    if (recovery.used) voiceOverrides.set(language, usePlatformVoice);
+    if (recovery.used && recovery.remember) voiceOverrides.set(language, usePlatformVoice);
     reportSpeech("started", utterance);
     onStart();
+    watchStartedQueue(current);
+  };
+  utterance.onpause = () => {
+    if (current() && playbackState !== "paused") interruptSpeech("interrupted");
   };
   utterance.onend = () => {
     if (!current()) return;
@@ -257,6 +302,10 @@ function queueUtterance(run: number, text: string, rate: number, language: strin
     const error = event.error || "unavailable";
     if (!activeUtteranceStarted) {
       if ((error === "canceled" || error === "interrupted") && recover(usePlatformVoice)) return;
+      if (error === "network" && !utterance.voice?.localService && preferredVoice(language)?.localService) {
+        recovery.remember = false;
+        if (recover(false)) return;
+      }
       if (["voice-unavailable", "language-unavailable", "synthesis-unavailable", "synthesis-failed"].includes(error)) {
         if (utterance.voice) {
           unavailableVoices.add(voiceKey(utterance.voice));
@@ -430,8 +479,8 @@ export function toggleSegmentedSpeech() {
       window.speechSynthesis.resume();
       return playbackState;
     }
-    window.speechSynthesis.pause();
     emitPlaybackState("paused");
+    window.speechSynthesis.pause();
     return "paused" as const;
   } catch {
     emitSpeechError("unavailable");

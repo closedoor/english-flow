@@ -121,11 +121,21 @@ async function check(name, body) {
   });
   await context.addInitScript(() => {
     window.__offlineDocumentId = `${Date.now()}-${Math.random()}`;
-    // Text/record/offline acceptance only; no claim of real device sound.
+    // Network and service worker are exercised by Chromium. Only the voices
+    // and callbacks below are simulated, including an unusable network voice.
+    const voices = ['en-US', 'zh-CN'].map(lang => ({ name: lang, lang, localService: true }));
+    const spoken = window.__offlineSpeech = [];
     Object.defineProperty(window, 'SpeechSynthesisUtterance', { configurable: true, value: class { constructor(text) { this.text = text; } } });
     Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: {
-      paused: false, getVoices() { return []; }, cancel() {}, resume() {},
-      speak(utterance) { utterance.onstart?.(); utterance.onend?.(); },
+      paused: false, getVoices() { return navigator.onLine ? [] : voices; }, cancel() {}, resume() {},
+      speak(utterance) {
+        if (!navigator.onLine && !utterance.voice?.localService) {
+          utterance.onerror?.({ error: 'network' });
+          return;
+        }
+        spoken.push([utterance.text, utterance.lang, utterance.voice?.lang]);
+        utterance.onstart?.(); utterance.onend?.();
+      },
     } });
   });
   let page;
@@ -213,8 +223,12 @@ try {
     await navigate(page, '单词');
     await page.locator('.word-card').waitFor();
     assert.equal(await page.locator('.word-heading h2').innerText(), wordText);
+    await page.evaluate(() => { window.__offlineSpeech.length = 0; });
     await page.getByRole('button', { name: '还不熟悉', exact: true }).click();
     const changed = await records(page);
+    const example = await page.locator('.example-box p').innerText();
+    assert.deepEqual(await page.evaluate(() => window.__offlineSpeech),
+      Array(3).fill([example, 'en-US', 'en-US']), 'An offline change reads the new example exactly three times');
     const originalWord = JSON.parse(before[keys.word]), newWord = JSON.parse(changed[keys.word]);
     const ratedId = originalWord.wordIds[originalWord.index];
     assert.equal(newWord.ratings[ratedId], 'difficult');
@@ -230,6 +244,12 @@ try {
     assert.equal(await page.locator('.sentence-english').innerText(), sentenceText);
     assert.equal(await page.locator('.sentence-translation').count(), 1);
     const after = await records(page);
+    const chinese = await page.locator('.sentence-translation').innerText();
+    await page.evaluate(() => { window.__offlineSpeech.length = 0; });
+    await page.getByRole('button', { name: '重播本句' }).tap();
+    assert.deepEqual(await page.evaluate(() => window.__offlineSpeech),
+      [...Array(3).fill([sentenceText, 'en-US', 'en-US']), [chinese, 'zh-CN', 'zh-CN']]);
+    assert.deepEqual(await records(page), after, 'Offline replay never moves or rates a card');
     page = await newDocument(context, page, '/index.html');
     await page.locator('.bottom-nav, .word-card, .sentence-study-card').first().waitFor();
     assert.deepEqual(await records(page), after, 'A second offline document must retain the new offline rating');

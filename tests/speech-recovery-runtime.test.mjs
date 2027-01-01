@@ -360,3 +360,112 @@ test('stopping a completed empty native queue does not invoke a broken cancellat
   assert.equal(speech.stopSpeech(),true);assert.equal(engine.active,null);
   assert.deepEqual(errors,[]);assert.deepEqual(speech.getSpeechDiagnostic(),ended);
 });
+
+test('a hidden document cannot start the next repeat or a scheduled voice recovery before visibilitychange', async t => {
+  const { speech, engine, attempts, errors } = await fixture(t);
+  globalThis.document = { hidden: false };
+  t.after(() => { delete globalThis.document; });
+  for (const started of [true, false]) {
+    document.hidden = false;
+    speech.startRepeatedSpeech('Stay on this card.');
+    const item = engine.active, count = attempts.length;
+    if (started) engine.start();
+    else item.onerror({ error: 'canceled' });
+    document.hidden = true;
+    if (started) engine.end();
+    t.mock.timers.tick(0);
+    document.hidden = false;
+    item.onstart(); item.onend(); item.onerror({ error: 'interrupted' });
+    t.mock.timers.tick(9000);
+    assert.equal(attempts.length, count);
+    assert.equal(speech.getSpeechPlaybackState(), 'idle');
+  }
+  assert.deepEqual(errors, []);
+});
+
+test('output changes cancel pending recovery, English, Mandarin and sound checks without resuming on reconnect', async t => {
+  const { speech, engine, attempts, errors } = await fixture(t);
+  for (const stage of ['retry', 'english', 'chinese', 'check']) {
+    if (stage === 'check') speech.testSpeech('zh-CN');
+    else speech.startBilingualSentenceSpeech('One card.', '一张卡。');
+    if (stage === 'chinese') for (let i = 0; i < 3; i++) { engine.start(); engine.end(); }
+    const old = engine.active, count = attempts.length;
+    if (stage === 'retry') old.onerror({ error: 'canceled' });
+    else engine.start();
+    speech.interruptSpeech('device-change');
+    speech.interruptSpeech('device-change');
+    old.onend(); old.onstart(); old.onpause(); old.onerror({ error: 'interrupted' });
+    t.mock.timers.tick(9000);
+    assert.equal(speech.getSpeechPlaybackState(), 'idle');
+    assert.equal(engine.active, null);
+    assert.equal(attempts.length, count);
+  }
+  assert.deepEqual(errors, ['device-change', 'device-change', 'chinese-device-change', 'chinese-device-change']);
+  assert.ok(speech.speak('A fresh tap.'));
+  engine.start(); engine.end();
+  assert.equal(speech.getSpeechDiagnostic().phase, 'ended');
+});
+
+test('a system pause ends speech but a deliberate reading pause stays resumable', async t => {
+  const { speech, engine, errors } = await fixture(t);
+  const pause = () => { engine.paused = true; engine.active.onpause(); };
+  speech.startRepeatedSpeech('Interrupted.'); engine.start();
+  const old = engine.active;
+  pause(); old.onend();
+  assert.equal(engine.active, null);
+  assert.equal(speech.getSpeechPlaybackState(), 'idle');
+  speech.startSegmentedSpeech('A deliberate pause.'); engine.start();
+  engine.pause = pause;
+  assert.equal(speech.toggleSegmentedSpeech(), 'paused');
+  t.mock.timers.tick(2000);
+  assert.equal(speech.toggleSegmentedSpeech(), 'playing');
+  engine.end();
+  assert.deepEqual(errors, ['interrupted']);
+});
+
+test('an observed queue that vanishes after start stops without counting an end or repeating', async t => {
+  const { speech, engine, attempts, errors } = await fixture(t);
+  speech.startBilingualSentenceSpeech('A long example.', '长例句。'); engine.start();
+  const old = engine.active;
+  engine.speaking = false;
+  t.mock.timers.tick(750);
+  assert.equal(speech.getSpeechPlaybackState(), 'playing');
+  engine.speaking = true;
+  t.mock.timers.tick(750);
+  engine.speaking = false;
+  t.mock.timers.tick(750);
+  assert.deepEqual(errors, []);
+  t.mock.timers.tick(750);
+  old.onend();
+  assert.equal(speech.getSpeechPlaybackState(), 'idle');
+  assert.deepEqual(errors, ['interrupted']);
+  assert.equal(attempts.length, 1);
+});
+
+test('offline Apple playback uses installed voices for each segment without changing the online default', async t => {
+  const voices = ['en-US', 'zh-CN'].map(lang => ({ name: lang, lang, localService: true }));
+  const { speech, engine, started } = await fixture(t, { apple: true, voices });
+  window.navigator.onLine = false;
+  speech.startBilingualSentenceSpeech('Offline.', '离线。');
+  for (let i = 0; i < 4; i++) { engine.start(); engine.end(); }
+  assert.deepEqual(started.map(item => item.voice), [voices[0], voices[0], voices[0], voices[1]]);
+  window.navigator.onLine = true;
+  speech.speak('Online.');
+  assert.equal(engine.active.voice, undefined);
+});
+
+test('a network error tries a matching installed voice only once and only before start', async t => {
+  const voices = [{ name: 'Local', lang: 'en-US', localService: true }];
+  const { speech, engine, attempts, errors } = await fixture(t, { apple: true, voices });
+  speech.startRepeatedSpeech('A short example.');
+  const old = engine.active;
+  old.onerror({ error: 'network' }); t.mock.timers.tick(0); old.onend();
+  assert.equal(engine.active.voice, voices[0]);
+  engine.active.onerror({ error: 'network' }); t.mock.timers.tick(0);
+  assert.equal(attempts.length, 2);
+  speech.speak('Online again.'); engine.start();
+  assert.equal(engine.active.voice, undefined);
+  engine.active.onerror({ error: 'network' }); t.mock.timers.tick(0);
+  assert.equal(attempts.length, 3);
+  assert.deepEqual(errors, ['network', 'network']);
+});

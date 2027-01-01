@@ -12,7 +12,9 @@ export function speechFailureMessage(error: string) {
   if (code === "unsupported") return "当前浏览器不支持系统朗读，请在 Safari、Chrome 或 Edge 打开。";
   if (code === "audio-busy") return `${language}语音暂时无法播放，声音可能正被其他应用占用。请暂停其他音频，再点一次播放。`;
   if (code === "audio-hardware") return `${language}语音无法使用当前音频设备。请检查媒体音量和蓝牙输出，再点一次播放。`;
-  if (code === "network") return `${language}语音需要的网络连接失败。请检查网络，或到首页的“记录与设置”换个声音试播。`;
+  if (code === "device-change") return `${language}朗读已停止。设备发生变化，请确认蓝牙耳机或扬声器输出后再点播放。`;
+  if (code === "interrupted") return `${language}朗读已中断。请确认耳机连接和媒体音量，再点一次播放。`;
+  if (code === "network") return `${language}语音连接失败。请检查网络，离线时请确认设备已安装${language}音色。`;
   if (code === "text-too-long") return `${language}朗读内容超过了当前音色的长度限制。可到首页的“记录与设置”换个声音试播。`;
   return `${language}语音未能完成。请点一次重播；仍无声可到首页的“记录与设置”检查语音或换个声音试播。`;
 }
